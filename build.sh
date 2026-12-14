@@ -43,8 +43,27 @@ fi
 for bundle in "$BIN_PATH"/*.bundle; do
     [[ -e "$bundle" ]] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
-if [[ -f "Support/AppIcon.icns" ]]; then
-    cp "Support/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+
+# The app icon: the Icon Composer document compiled to an asset catalog. No
+# images are made by hand, so the document stays the only source.
+if [[ -d Support/AppIcon.icon ]] && xcrun --find actool >/dev/null 2>&1; then
+    echo "▸ Compiling the app icon"
+    rm -rf "$ROOT/build/actool"
+    mkdir -p "$ROOT/build/actool"
+    xcrun actool Support/AppIcon.icon \
+        --compile "$ROOT/build/actool" \
+        --app-icon AppIcon \
+        --include-all-app-icons \
+        --enable-on-demand-resources NO \
+        --development-region en \
+        --target-device mac \
+        --platform macosx \
+        --minimum-deployment-target 26.0 \
+        --enable-icon-stack-fallback-generation=disabled \
+        --output-partial-info-plist "$ROOT/build/actool/partial.plist" >/dev/null
+    cp "$ROOT/build/actool/Assets.car" "$APP/Contents/Resources/Assets.car"
+else
+    echo "▸ No icon document, or no actool: the app uses the system icon"
 fi
 
 echo "▸ Signing (ad-hoc, for local use only)"
