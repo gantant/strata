@@ -34,7 +34,7 @@ struct MenuBarContent: View {
 
         Divider()
 
-        Toggle("Draw on Desktop", isOn: desktopChoice)
+        Toggle("Make Wallpaper", isOn: desktopChoice)
 
         Divider()
 

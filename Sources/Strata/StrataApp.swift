@@ -74,7 +74,7 @@ struct PlayerCommands: Commands {
             }
             .keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
-            Toggle("Draw on Desktop", isOn: Binding(
+            Toggle("Make Wallpaper", isOn: Binding(
                 get: { model.desktopLive },
                 set: { model.setDesktopLive($0) }
             ))

@@ -34,16 +34,28 @@ cp -R "$ROOT/build/Strata.app" "$STAGE/Strata.app"
 cp "$ROOT/build/dmg-background.tiff" "$STAGE/.background/background.tiff"
 ln -s /Applications "$STAGE/Applications"
 
+# A leftover mount from an earlier run would take the name, and Finder would
+# then look for a disk that is not there.
+for old in /Volumes/"$VOLUME"*; do
+    [[ -d "$old" ]] && hdiutil detach "$old" -force >/dev/null 2>&1 || true
+done
+
 echo "▸ Creating the image"
 hdiutil create -volname "$VOLUME" -srcfolder "$STAGE" -fs HFS+ -format UDRW \
     -ov "$RW" >/dev/null
-hdiutil attach "$RW" -readwrite -noverify -noautoopen >/dev/null
+MOUNTED="$(hdiutil attach "$RW" -readwrite -noverify -noautoopen \
+    | awk '/\/Volumes\// {print $NF; exit}')"
+if [[ -z "$MOUNTED" ]]; then
+    echo "  Could not mount the image" >&2
+    exit 1
+fi
+VOLUME_NAME="$(basename "$MOUNTED")"
 sleep 2
 
 echo "▸ Placing the icons"
-osascript <<'APPLESCRIPT' || echo "  Finder did not set the layout"
+osascript <<APPLESCRIPT || echo "  Finder did not set the layout"
 tell application "Finder"
-    tell disk "Strata"
+    tell disk "$VOLUME_NAME"
         open
         set current view of container window to icon view
         set toolbar visible of container window to false
@@ -65,7 +77,13 @@ APPLESCRIPT
 
 sleep 1
 sync
-hdiutil detach "/Volumes/$VOLUME" -force >/dev/null
+hdiutil detach "$MOUNTED" -force >/dev/null
+
+# Wait for the mount to go away before the image is read again.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [[ -d "$MOUNTED" ]] || break
+    sleep 1
+done
 
 echo "▸ Compressing"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null

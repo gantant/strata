@@ -74,6 +74,8 @@ let softImage = ciContext.createCGImage(soft, from: ci.extent)!
 let ctx = makeContext()
 ctx.draw(softImage, in: CGRect(x: 0, y: 0, width: width, height: height))
 
+
+
 // A thin line and a chevron, from the app towards the Applications folder.
 let from = at(232, 210)
 let to = at(368, 210)
@@ -107,20 +109,27 @@ NSGraphicsContext.current = graphics
 
 func write(_ text: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat,
            centerY: CGFloat) {
+    // White text, with a dark shadow under it, so it stays clear on the mesh
+    // without a plate behind it.
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor(white: 0, alpha: 0.85)
+    shadow.shadowBlurRadius = 9 * scale
+    shadow.shadowOffset = .zero
     let attributes: [NSAttributedString.Key: Any] = [
         .font: NSFont.systemFont(ofSize: size * scale, weight: weight),
         .foregroundColor: NSColor(white: 1, alpha: alpha),
         .paragraphStyle: paragraph,
         .kern: 0.2 * scale,
+        .shadow: shadow,
     ]
     let box = NSRect(x: 0, y: height - centerY * scale - 20 * scale,
                      width: width, height: 40 * scale)
     (text as NSString).draw(in: box, withAttributes: attributes)
 }
 
-write("Drag Strata to Applications", size: 15, weight: .semibold, alpha: 0.62, centerY: 92)
-write("Runs on this Mac only. No account, no network.", size: 11, weight: .regular,
-      alpha: 0.32, centerY: 330)
+write("Drag Strata to Applications", size: 15, weight: .semibold, alpha: 1.0, centerY: 92)
+write("Runs on this Mac only. No account, no network.", size: 11, weight: .semibold,
+      alpha: 0.92, centerY: 330)
 
 let picture = ctx.makeImage()!
 let rep = NSBitmapImageRep(cgImage: picture)
