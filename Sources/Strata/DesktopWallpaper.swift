@@ -71,11 +71,7 @@ final class DesktopWallpaper {
                 : frame.colors
 
             if frame.reactive {
-                let music = smoother.update(SystemAudio.shared.reaction(), dt: step)
-                uniforms.reactBass = music.bass
-                uniforms.reactLevel = music.level
-                uniforms.reactBeat = music.beat
-                uniforms.reactHue = music.hue
+                uniforms.apply(smoother.update(SystemAudio.shared.reaction(), dt: step))
             } else {
                 smoother.reset()
             }

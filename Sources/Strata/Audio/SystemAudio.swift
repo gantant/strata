@@ -14,11 +14,17 @@ struct AudioReaction: Equatable, Sendable {
     var bass: Float = 0
     /// Short transient on a bass hit, 0...1.
     var beat: Float = 0
-    /// Color turn in radians, 0 when unused.
-    var hue: Float = 0
     /// Loudness against this track's own average, 0...1. This is what makes a
     /// quiet song swell as much as a loud one.
     var drive: Float = 0
+    /// Spectrum bands, low to high, 0...1.
+    var bands = SIMD8<Float>()
+    /// Brightness of the sound: 0 dark, 0.5 middle, 1 bright.
+    var centroid: Float = 0.5
+    /// Seconds per beat. Zero while the tempo is unknown.
+    var period: Float = 0
+    /// How sure the tempo is, 0...1.
+    var confidence: Float = 0
 }
 
 final class SystemAudio {
@@ -52,6 +58,10 @@ final class SystemAudio {
     private var highAverage: Float = 0
     private var positionSeconds: Double = 0
     private var lastBeatSeconds: Double = 0
+    private var bands = SIMD8<Float>()
+    private var centroid: Float = 0.5
+    private var spectrum = SpectrumAnalyzer()
+    private var tempo = BeatTracker()
 
     // MARK: - Control
 
@@ -91,14 +101,23 @@ final class SystemAudio {
             if let fixed = ProcessInfo.processInfo.environment["STRATA_MOCK_BEAT"],
                let value = Float(fixed) {
                 return AudioReaction(level: 0.4 + 0.4 * value, bass: value, beat: value,
-                                     hue: 0, drive: 0.45 + 0.5 * value)
+                                     drive: 0.45 + 0.5 * value, bands: SIMD8(repeating: value),
+                                     centroid: 0.5, period: 0, confidence: 0)
             }
             let t = Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000))
-            // Slow bars, then a hit every 2 s, so the swell can be judged.
+            // Slow bars, a moving spectrum, and a hit every 2 s.
             let bass = 0.35 + 0.35 * sin(t * 1.1)
             let hit = pow(max(0, sin(t * 3.1416)), 6)
+            var mockBands = SIMD8<Float>()
+            for i in 0..<8 {
+                let phase = t * (0.9 + 0.23 * Float(i)) + Float(i) * 1.7
+                let extra = hit * (i < 2 ? 0.4 : 0.15)
+                mockBands[i] = min(1, max(0, 0.3 + 0.3 * sin(phase) + extra))
+            }
+            let mockCentroid = 0.5 + 0.25 * sin(t * 0.7)
             return AudioReaction(level: 0.4 + 0.3 * bass, bass: min(1, bass + hit * 0.6),
-                                 beat: hit, hue: 0, drive: 0.45 + 0.4 * bass + hit * 0.3)
+                                 beat: hit, drive: 0.45 + 0.4 * bass + hit * 0.3,
+                                 bands: mockBands, centroid: mockCentroid, period: 0.5, confidence: 0.8)
         }
         os_unfair_lock_lock(&lock)
         let snapshot = state
@@ -300,8 +319,22 @@ final class SystemAudio {
         }
         beatState = Self.follow(beatState, beatTarget, attack: 0.5, release: 0.085)
 
+        // The spectrum and the tempo come from the same sound. The spectrum runs
+        // on every 1024 samples; the tempo counts the hits.
+        if let frame = spectrum.push(samples, count: frames) {
+            bands = frame.bands
+            centroid = frame.centroid
+        }
+        let blockSeconds = Float(frames) / 48000
+        if beatTarget > 0 {
+            tempo.hit(at: Float(positionSeconds))
+        }
+        tempo.advance(dt: blockSeconds)
+
         os_unfair_lock_lock(&lock)
-        state = AudioReaction(level: levelState, bass: bassState, beat: beatState, hue: 0, drive: driveState)
+        state = AudioReaction(level: levelState, bass: bassState, beat: beatState, drive: driveState,
+                              bands: bands, centroid: centroid,
+                              period: tempo.period, confidence: tempo.confidence)
         os_unfair_lock_unlock(&lock)
     }
 
@@ -322,6 +355,10 @@ final class SystemAudio {
         highAverage = 0
         positionSeconds = 0
         lastBeatSeconds = 0
+        bands = .zero
+        centroid = 0.5
+        spectrum.reset()
+        tempo.reset()
     }
 
     private static func follow(_ current: Float, _ target: Float, attack: Float, release: Float) -> Float {

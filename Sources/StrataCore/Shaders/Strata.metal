@@ -18,7 +18,17 @@ struct Uniforms {
     float  reactLevel;   // 52
     float  reactBeat;    // 56
     float  reactHue;     // 60
-};                       // stride 64
+    float4 bandsLo;      // 64
+    float4 bandsHi;      // 80
+    float4 wave0;        // 96
+    float4 wave1;        // 112
+    float4 wave2;        // 128
+    float4 wave3;        // 144
+    float  reactPulse;   // 160
+    float  reactSpread;  // 164
+    float  reactSharp;   // 168
+    float  reactTreble;  // 172
+};                       // stride 176
 
 // MARK: - Hashing
 
@@ -101,6 +111,32 @@ static float3 linearToSRGB(float3 c) {
     return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= 0.0031308);
 }
 
+// MARK: - Music
+
+// One of the eight spectrum bands, low to high, 0...1.
+static float bandAt(constant Uniforms &u, int i) {
+    if (i < 4) { return u.bandsLo[i]; }
+    return u.bandsHi[i - 4];
+}
+
+// One of the sixteen loudness values of the waveform, oldest first.
+static float waveSample(constant Uniforms &u, int i) {
+    int k = i >> 2;
+    float4 v = u.wave0;
+    if (k == 1) { v = u.wave1; }
+    else if (k == 2) { v = u.wave2; }
+    else if (k == 3) { v = u.wave3; }
+    return v[i & 3];
+}
+
+// The waveform around the ring, with smooth joins between the samples.
+static float waveAt(constant Uniforms &u, float position) {
+    float t = fract(position) * 16.0;
+    int i0 = int(floor(t)) & 15;
+    int i1 = (i0 + 1) & 15;
+    return mix(waveSample(u, i0), waveSample(u, i1), fract(t));
+}
+
 // MARK: - Bloom
 // A drifting gradient mesh with depth: seven soft color centres, lightly
 // textured by noise, over the darkest stop of the palette.
@@ -112,7 +148,8 @@ static float3 linearToSRGB(float3 c) {
 
 static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
     float t = u.time * 0.22;
-    float sharp = mix(1.2, 4.6, u.detail);
+    // High mids sharpen the nodes: the same mass, with a tighter edge.
+    float sharp = mix(1.2, 4.6, u.detail) * (1.0 + 0.40 * u.reactSharp);
     float3 acc = float3(0.0);
     float wsum = 0.0;
 
@@ -124,6 +161,9 @@ static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
         center += 0.25 * float2(cos(t * 0.54 + fi * 4.31), sin(t * 0.61 + fi * 3.17));
         center += 0.11 * float2(cos(t * 0.89 + fi * 1.13), sin(t * 0.97 + fi * 5.27));
         center *= spread;
+        // Low mids push every node out, and each node also answers its own
+        // band, so the mesh ripples with the sound instead of only swelling.
+        center *= 1.0 + 0.10 * u.reactSpread + 0.18 * bandAt(u, i);
         center *= float2(u.aspect * 0.85, 0.85);
         float2 d = p - center;
         float weight = exp(-dot(d, d) * sharp);
@@ -140,12 +180,17 @@ static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
         acc = hueTurn(acc, u.reactHue * 0.8);
     }
     acc *= 1.0 + 0.24 * u.reactLevel;
+    // A hit adds saturation and light for a moment.
+    float lumaAcc = dot(acc, float3(0.2126, 0.7152, 0.0722));
+    acc = mix(float3(lumaAcc), acc, 1.0 + 0.45 * u.reactPulse);
+    acc *= 1.0 + 0.18 * u.reactPulse;
 
     float3 deep = u.nodeMode != 0 ? c[0].rgb : palette(c, u.colorCount, 0.04);
     float3 col = mix(deep, acc, 0.94);
     col += deep * 0.40 * smoothstep(-1.0, 0.6, p.y);
     col = col / (1.0 + col * 0.30);
-    col += pow(saturate(dot(acc, float3(0.33))), 3.0) * u.glow * (0.30 + 0.35 * u.reactLevel);
+    col += pow(saturate(dot(acc, float3(0.33))), 3.0) * u.glow
+           * (0.30 + 0.35 * u.reactLevel + 0.25 * u.reactTreble + 0.55 * u.reactPulse);
     return col;
 }
 
@@ -174,7 +219,26 @@ fragment float4 strata_fragment(VSOut in [[stage_in]],
     // A beat swells the mass: the view pulls in, smoothly, then eases back out.
     p *= 1.0 - 0.13 * u.reactBeat - 0.04 * u.reactBass;
 
+    // The waveform: the last 1.3 s of loudness as a ripple around the mass. The
+    // loud parts push out and the quiet parts pull in, so the outline of the
+    // mass carries the shape of what is playing. It shows only with music.
+    float2 q = (uv - 0.5) * float2(u.aspect, -1.0) * 2.0;
+    float ang = atan2(q.y, q.x) * 0.15915494 + 0.5;
+    float wave = waveAt(u, ang);
+    float presence = saturate(u.reactLevel + 0.5 * u.reactPulse);
+    p *= 1.0 - 0.14 * presence * (wave - 0.5);
+
     float3 col = bloom(p, u, colors);
+
+    // The waveform also shows as a soft ribbon: a closed loop whose radius is
+    // the loudness of the last second, read around the frame.
+    if (presence > 0.01) {
+        float radius = 0.68 + 0.20 * (wave - 0.5) + 0.02 * u.reactPulse;
+        float edge = (length(q) - radius) / 0.050;
+        float ribbon = exp(-edge * edge);
+        float3 ribbonColor = u.nodeMode != 0 ? colors[1].rgb : palette(colors, u.colorCount, 0.62);
+        col += ribbonColor * ribbon * presence * (0.04 + 0.40 * wave);
+    }
 
     // Vignette and bloom happen in linear light.
     float2 d = (uv - 0.5) * float2(u.aspect, 1.0) * 2.0;

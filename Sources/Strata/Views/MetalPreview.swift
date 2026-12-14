@@ -205,11 +205,7 @@ struct MetalPreview: NSViewRepresentable {
                 live.aspect = Float(surface.width / surface.height)
             }
             if reactive {
-                let music = smoother.update(SystemAudio.shared.reaction(), dt: dt)
-                live.reactBass = music.bass
-                live.reactLevel = music.level
-                live.reactBeat = music.beat
-                live.reactHue = music.hue
+                live.apply(smoother.update(SystemAudio.shared.reaction(), dt: dt))
             } else {
                 smoother.reset()
             }

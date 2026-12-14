@@ -20,7 +20,7 @@ public struct Look: Sendable {
                                   grain: 0.20, vignette: 0.34, speed: 3)
 }
 
-/// Layout-identical mirror of `struct Uniforms` in Strata.metal (stride 64).
+/// Layout-identical mirror of `struct Uniforms` in Strata.metal (stride 176).
 public struct Uniforms: Equatable, Sendable {
     public var resolution: SIMD2<Float> = .init(1, 1)
     public var time: Float = 0
@@ -43,8 +43,25 @@ public struct Uniforms: Equatable, Sendable {
     public var reactLevel: Float = 0
     /// Smoothed beat swell, 0...1.
     public var reactBeat: Float = 0
-    /// Hue turn in radians, driven by the music.
+    /// Hue turn in radians, driven by the brightness of the music.
     public var reactHue: Float = 0
+    /// Spectrum bands 0 to 3, low to high, 0...1.
+    public var bandsLo: SIMD4<Float> = .zero
+    /// Spectrum bands 4 to 7, low to high, 0...1.
+    public var bandsHi: SIMD4<Float> = .zero
+    /// Loudness history for the waveform ring, oldest first, 0...1.
+    public var wave0: SIMD4<Float> = .zero
+    public var wave1: SIMD4<Float> = .zero
+    public var wave2: SIMD4<Float> = .zero
+    public var wave3: SIMD4<Float> = .zero
+    /// Short flash on a hit, 0...1.
+    public var reactPulse: Float = 0
+    /// Low mids: node spread, 0...1.
+    public var reactSpread: Float = 0
+    /// High mids: edge sharpness, 0...1.
+    public var reactSharp: Float = 0
+    /// Treble: glow, 0...1.
+    public var reactTreble: Float = 0
 
     public init() {}
 
@@ -64,6 +81,6 @@ public struct Uniforms: Equatable, Sendable {
 public enum ShaderLayout {
     /// Guards the Swift/Metal struct contract at launch.
     public static var isValid: Bool {
-        MemoryLayout<Uniforms>.stride == 64
+        MemoryLayout<Uniforms>.stride == 176
     }
 }
