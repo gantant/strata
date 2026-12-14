@@ -269,9 +269,10 @@ final class SystemAudio {
 
         // How loud the track is on average, so a quiet song still reaches the
         // top of the range. Slow: it follows the song, not the second.
+        // Slow on purpose: a loudness wiggles must not turn into a pulse.
         referenceLevel += (level - referenceLevel) * (level > referenceLevel ? 0.0012 : 0.0006)
         let relative = min(max(level / max(referenceLevel, 0.22), 0), 1)
-        driveState = Self.follow(driveState, relative, attack: 0.20, release: 0.05)
+        driveState = Self.follow(driveState, relative, attack: 0.05, release: 0.012)
 
         // Short band averages: about 80 to 120 ms, so a held note stops counting
         // as a hit soon after it starts.
@@ -287,11 +288,14 @@ final class SystemAudio {
         let highRise = Self.rise(highEnergy, highAverage)
         let rise = max(lowRise, max(midRise, highRise))
 
-        // A short gate: one hit at a time, but never longer than 90 ms, so fast
-        // drum patterns still show.
+        // Only a clear hit counts: the band must rise to twice its short average.
+        // A steady track has small wiggles, and they must not move the mass.
+        // One hit at a time, with at least 200 ms between them, so the picture
+        // breathes with the music and not with the noise.
+        let threshold: Float = 1.0
         var beatTarget: Float = 0
-        if rise > 0.6, positionSeconds - lastBeatSeconds > 0.09 {
-            beatTarget = min(1, (rise - 0.6) * 0.9)
+        if rise > threshold, positionSeconds - lastBeatSeconds > 0.20 {
+            beatTarget = min(1, (rise - threshold) * 0.6)
             lastBeatSeconds = positionSeconds
         }
         beatState = Self.follow(beatState, beatTarget, attack: 0.5, release: 0.085)

@@ -13,10 +13,13 @@ struct ReactionSmoother {
         let step = min(max(dt, 0), 0.1)
 
         // Size: mostly the beat, a little of how loud this track is against its
-        // own average. Rise in ~160 ms, settle over ~520 ms.
-        let sizeTarget = min(1, music.beat * 0.9 + music.drive * 0.22)
-        let rise = 1 - exp(-step / 0.16)
-        let fall = 1 - exp(-step / 0.52)
+        // own average. A small dead band hides the last of the jitter, so the
+        // mass stays still while the music stays the same. Rise in ~220 ms,
+        // settle over ~620 ms.
+        let beat = max(0, music.beat - 0.08)
+        let sizeTarget = min(1, beat * 0.95 + music.drive * 0.22)
+        let rise = 1 - exp(-step / 0.22)
+        let fall = 1 - exp(-step / 0.62)
         swell += (sizeTarget - swell) * (sizeTarget > swell ? rise : fall)
 
         // Light: follows the loudness gently.
