@@ -1,68 +1,59 @@
 # Strata
 
-A small macOS wallpaper player. One look, **Bloom**: a drifting colour mesh in
-twelve palettes, with a colour loop and a reaction to the music you play.
-SwiftUI for the window, Metal for the picture, all on this Mac, never online.
+A live wallpaper for your Mac. Metal draws it fresh on every frame, so nothing
+is pre-rendered: the shapes and colors are new each time you look.
 
-## Build and run
+## Features
 
-```sh
-./build.sh        # build/Strata.app
-./build.sh run    # build, then open
-```
+1. Two shapes: a **Blob** in the middle, or **Fullscreen**.
+2. Reacts to music. Any app works, and Apple Music adds the album colors.
+3. **Color Loop** fades through colors without a jump.
+4. Twelve palettes, from Ember to Deep Ice.
+5. Draws on the desktop, under your windows and files.
+6. Menu bar app. No Dock icon, and no window in your way.
+7. Stays quiet: 24 fps, and it stops drawing when nothing can see it.
 
-Xcode is needed for the Metal toolchain and the icon compiler.
+## Install
 
-## Using it
+Get `Strata.dmg` from the [latest release](https://github.com/gantant/strata/releases/latest).
+Open it and drag **Strata** to **Applications**.
 
-Strata lives in the menu bar, as the two mountains. The menu has every switch:
-play or pause, music reaction, album colours, the colour loop, the palettes, the
-Bloom view, the desktop wallpaper, Show Player and Quit.
+The app is not notarized by Apple. macOS may block the first open. Right-click
+the app, choose **Open**, then **Open** again.
+
+## Use
+
+Strata lives in the menu bar, as the two mountains. The menu has every switch.
 
 | Key | Does |
 | --- | --- |
-| Space | play or pause |
 | ⌘⇧M | react to the music |
-| ⌘⇧A | album colours, or your palette |
-| ⌘⇧L | colour loop |
-| ⌘⇧B | Blob or Wide |
+| ⌘⇧A | album art colors, or your palette |
+| ⌘⇧L | color loop |
+| ⌘⇧B | Blob or Fullscreen |
 | ⌘⇧D | draw on the desktop |
 | ⌘→ ⌘← | next or previous palette |
 
-- Click a palette dot to choose it. The first dot holds the album colours of the
-  playing track.
-- **Blob** is one mass in the middle of the frame. **Wide** lets the mesh fill it.
-- The desktop wallpaper is a window above the desktop picture, one per screen.
-  Start it at login with `open build/Strata.app --args --desktop`.
+- Click a color dot to pick a palette. The first dot holds the album colors.
+- The first time you react to music, macOS asks for **System Audio Recording**
+  permission. Strata measures the sound. It never records it, and never sends it.
+- Start on the desktop at login: `open /Applications/Strata.app --args --desktop`
 
-## Music
+## Build
 
-The wallpaper reads the system audio mix, so Apple Music, a browser or any app
-works. The sound is only measured: never recorded, never sent. The first time,
-macOS asks for **System Audio Recording** permission.
+Needs Xcode.
 
-- Beats come from three bands: low, middle and high.
-- A beat swells the mass; loudness lifts the glow.
-- With Apple Music, the album art colours the picture, one colour per node.
-  ⌘⇧A goes back to your palette.
+```sh
+./build.sh              # build/Strata.app
+./build.sh run          # build, then open
+Packaging/make-dmg.sh   # build/Strata-1.0.dmg
+```
 
-The tap runs only while the picture draws. A covered window, a paused preview, a
-locked screen or a sleeping display turns it off.
-
-## What it costs
-
-24 fps. The preview draws at 70% of the window pixels and the desktop at 45% of
-the panel, then upscales. Nothing draws while the window is covered. Deep black
-is always on, so a mini-LED panel can switch those pixels off.
-
-## Layout
+## Files
 
 ```
-Sources/StrataCore   palettes, colour loop, settings, renderer, shader
+Sources/StrataCore   palettes, color loop, settings, renderer, shader
 Sources/Strata       app model, desktop wallpaper, audio tap, menu bar, views
-Support              Info.plist and the app icon
+Support              Info.plist, and the app icon
+Packaging            the background and the script for the disk image
 ```
-
-The app icon is an Icon Composer document, `Support/AppIcon.icon`. `build.sh`
-compiles it with `actool` into `Assets.car`, and `CFBundleIconName` names it.
-It needs macOS 26 or later to draw.

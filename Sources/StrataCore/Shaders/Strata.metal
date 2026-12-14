@@ -61,7 +61,7 @@ static float fbm(float2 p) {
     return sum;
 }
 
-// MARK: - Colour
+// MARK: - Color
 
 static float3 palette(constant float4 *c, int n, float t) {
     t = saturate(t) * float(n - 1);
@@ -70,15 +70,15 @@ static float3 palette(constant float4 *c, int n, float t) {
     return mix(c[i].rgb, c[i + 1].rgb, f);
 }
 
-// The colour of one node of the mass.
+// The color of one node of the mass.
 //
 // A palette is a smooth ramp, so a node takes a tone inside it. Album art gives
-// a set of separate colours instead, so a node takes one whole colour from that
+// a set of separate colors instead, so a node takes one whole color from that
 // set: no two nodes share one, and none is a lighter or darker copy of a mean.
 static float3 nodeColor(constant float4 *c, int n, int i, int nodeMode) {
     if (nodeMode != 0 && n > 2) {
-        // One whole colour per node, in turn. The colours are already in wheel
-        // order, so neighbours differ, and every colour of the cover is used
+        // One whole color per node, in turn. The colors are already in wheel
+        // order, so neighbours differ, and every color of the cover is used
         // before one comes round again.
         int span = n - 1;
         return c[1 + (i % span)].rgb;
@@ -102,7 +102,7 @@ static float3 linearToSRGB(float3 c) {
 }
 
 // MARK: - Bloom
-// A drifting gradient mesh with depth: seven soft colour centres, lightly
+// A drifting gradient mesh with depth: seven soft color centres, lightly
 // textured by noise, over the darkest stop of the palette.
 //
 // Motion: every centre is the sum of three circles, each at a constant speed
@@ -135,7 +135,7 @@ static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
     acc *= mix(1.0, 0.72 + 0.56 * textureField, 0.55);
 
     // Music lifts the light. It turns the hues of a palette, but leaves album
-    // colours alone: turning them made a red cover look orange and purple.
+    // colors alone: turning them made a red cover look orange and purple.
     if (u.nodeMode == 0) {
         acc = hueTurn(acc, u.reactHue * 0.8);
     }

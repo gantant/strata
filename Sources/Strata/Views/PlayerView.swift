@@ -2,7 +2,7 @@ import StrataCore
 import SwiftUI
 
 /// The whole app: the Bloom wallpaper, with a small player bar for play/pause,
-/// the palette, the Bloom view, the colour loop and the live desktop.
+/// the palette, the Bloom view, the color loop and the live desktop.
 struct PlayerView: View {
     @Environment(PlayerModel.self) private var model
 
@@ -76,7 +76,7 @@ private struct PlayerBar: View {
             .help(model.isPlaying ? "Pause (Space)" : "Play (Space)")
 
             HStack(spacing: 6) {
-                // The album colours sit first, so the palette and the album are
+                // The album colors sit first, so the palette and the album are
                 // one row: click either one and it takes over.
                 if model.albumColorsAvailable {
                     Button {
@@ -95,8 +95,8 @@ private struct PlayerBar: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .help("Colours from the album art (⌘⇧A)")
-                    .accessibilityLabel("Album art colours")
+                    .help("Colors from the album art (⌘⇧A)")
+                    .accessibilityLabel("Album art colors")
                 }
 
                 ForEach(Palette.all) { palette in
@@ -122,17 +122,17 @@ private struct PlayerBar: View {
 
             Spacer(minLength: 10)
 
-            Picker("Bloom view", selection: $model.recipe.bloomFocus) {
+            Picker("Shape", selection: $model.recipe.bloomFocus) {
                 Text("Blob").tag(true)
-                Text("Wide").tag(false)
+                Text("Fullscreen").tag(false)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.mini)
-            .frame(width: 104)
-            .help("Blob: one large mass in the middle of the frame. Wide: the colour mesh fills it")
+            .frame(width: 122)
+            .help("Blob: one mass in the middle of the frame. Fullscreen: the mesh fills it")
 
-            Toggle("Colour Loop", isOn: $model.recipe.paletteLoop)
+            Toggle("Fade Through Colors", isOn: $model.recipe.paletteLoop)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .font(.system(size: 11, weight: .medium))
@@ -192,7 +192,7 @@ private struct PlayerBar: View {
         )
     }
 
-    /// The album's own colours, for the swatch that shows them. The near-black
+    /// The album's own colors, for the swatch that shows them. The near-black
     /// base stays out of it.
     private var albumGradient: LinearGradient {
         let stops = model.artworkColors.count > 2
@@ -203,7 +203,7 @@ private struct PlayerBar: View {
     }
 }
 
-// MARK: - Palette colours for SwiftUI chrome
+// MARK: - Palette colors for SwiftUI chrome
 
 extension Palette {
     var displayGradient: LinearGradient {
@@ -216,7 +216,7 @@ extension Palette {
         )
     }
 
-    /// A linear-light colour from the renderer, shown in the window.
+    /// A linear-light color from the renderer, shown in the window.
     static func displayColor(_ c: SIMD4<Float>) -> Color {
         Color(.sRGB,
               red: Double(Palette.toSRGB(c.x)),

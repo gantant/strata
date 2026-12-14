@@ -95,7 +95,7 @@ public final class RenderEngine: @unchecked Sendable {
         if palette.count < 2 {
             palette = [SIMD4(0, 0, 0, 1), SIMD4(1, 1, 1, 1)]
         }
-        // The shader reads as many colours as it is told about, so the count must
+        // The shader reads as many colors as it is told about, so the count must
         // never pass the number that is actually here.
         uniformValue.colorCount = Int32(min(Int(uniformValue.colorCount), palette.count))
 

@@ -22,7 +22,7 @@ struct ReactionSmoother {
         // Light: follows the loudness gently.
         glow += (music.drive - glow) * (1 - exp(-step / 0.9))
 
-        // Colour: the hues turn with the track and glide to the new angle. The
+        // Color: the hues turn with the track and glide to the new angle. The
         // turn stays small, so the palette keeps its own family.
         let hueTarget = (music.drive - 0.45) * 0.55
         hue += (hueTarget - hue) * (1 - exp(-step / 2.2))

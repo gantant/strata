@@ -3,7 +3,7 @@ import Foundation
 import StrataCore
 import simd
 
-/// Colours taken from the artwork of the track Apple Music is playing.
+/// Colors taken from the artwork of the track Apple Music is playing.
 ///
 /// The app asks Music for the artwork only while the music reaction is on, and
 /// only every few seconds. If Music is not running, nothing plays, the track has
@@ -16,7 +16,7 @@ import simd
 final class ArtworkPalette {
     static let shared = ArtworkPalette()
 
-    /// Called on the main thread when the colours change. Empty means "no art".
+    /// Called on the main thread when the colors change. Empty means "no art".
     var onChange: (([SIMD4<Float>]) -> Void)?
 
     private(set) var colors: [SIMD4<Float>] = []
@@ -84,8 +84,8 @@ final class ArtworkPalette {
         lastHash = hash
 
         let stops = ArtworkPalette.stops(from: image)
-        // Two is enough: a cover of one colour still has its base and its colour.
-        // Never keep the last track's colours when this cover gives too few.
+        // Two is enough: a cover of one color still has its base and its color.
+        // Never keep the last track's colors when this cover gives too few.
         guard stops.count >= 2 else { return }
         NSLog("Strata artwork: \(data.count) bytes, \(stops.count) stops")
         colors = stops
@@ -141,10 +141,10 @@ final class ArtworkPalette {
         return true
     }
 
-    // MARK: - Colours from the picture
+    // MARK: - Colors from the picture
 
-    /// The colours of the art. Index 0 is a near-black base for the deep tone;
-    /// after it come up to eight colours that are clearly different from each
+    /// The colors of the art. Index 0 is a near-black base for the deep tone;
+    /// after it come up to eight colors that are clearly different from each
     /// other, so each node of the mass can wear one of them.
     private static func stops(from image: NSImage) -> [SIMD4<Float>] {
         guard let tiff = image.tiffRepresentation,
@@ -153,7 +153,7 @@ final class ArtworkPalette {
         else { return [] }
 
         // 32 by 32 samples, twelve levels per channel: groups small enough that
-        // two different colours of the cover stay apart.
+        // two different colors of the cover stay apart.
         let side = 32
         let levels: Float = 12
         var buckets: [UInt32: (count: Int, r: Float, g: Float, b: Float)] = [:]
@@ -182,23 +182,23 @@ final class ArtworkPalette {
         let samples = Float(side * side)
         let ranked = buckets.values
             .sorted { $0.count > $1.count }
-            .map { (colour: SIMD3($0.r, $0.g, $0.b) / Float(max($0.count, 1)),
+            .map { (color: SIMD3($0.r, $0.g, $0.b) / Float(max($0.count, 1)),
                     share: Float($0.count) / samples) }
 
-        // A colour must own a real part of the cover. Without this, the soft
-        // edges of letters and logos come in as their own colours: a red cover
+        // A color must own a real part of the cover. Without this, the soft
+        // edges of letters and logos come in as their own colors: a red cover
         // with cream text gave a salmon that turned the picture orange.
         var chosen = pick(from: ranked, count: 6, minDistance: 0.22, minShare: 0.015,
                           lumaRange: 0.05...0.82)
         // Most covers are dark or washed out. If that pass finds too few
-        // colours, take what the cover has, even if it is quiet.
+        // colors, take what the cover has, even if it is quiet.
         if chosen.count < 2 {
             chosen = pick(from: ranked, count: 6, minDistance: 0.10, minShare: 0,
                           lumaRange: 0...1)
         }
         guard !chosen.isEmpty else { return [] }
 
-        // Around the colour wheel, so the mass still blends into a whole.
+        // Around the color wheel, so the mass still blends into a whole.
         let ramp = chosen.sorted { hue($0) < hue($1) }
         let darkest = ramp.min { luminance($0) < luminance($1) } ?? .zero
         // The base stays near black, so mini-LED mode keeps true black. The nodes
@@ -209,29 +209,29 @@ final class ArtworkPalette {
         }
     }
 
-    /// Picks colours that are far enough apart from each other and cover enough
+    /// Picks colors that are far enough apart from each other and cover enough
     /// of the art, most common first.
-    private static func pick(from ranked: [(colour: SIMD3<Float>, share: Float)], count: Int,
+    private static func pick(from ranked: [(color: SIMD3<Float>, share: Float)], count: Int,
                              minDistance: Float, minShare: Float,
                              lumaRange: ClosedRange<Float>) -> [SIMD3<Float>] {
         var chosen: [SIMD3<Float>] = []
         for item in ranked {
             guard item.share >= minShare else { continue }
-            let colour = usable(item.colour)
-            guard lumaRange.contains(luminance(colour)) else { continue }
-            if chosen.contains(where: { distance($0, colour) < minDistance }) { continue }
-            chosen.append(colour)
+            let color = usable(item.color)
+            guard lumaRange.contains(luminance(color)) else { continue }
+            if chosen.contains(where: { distance($0, color) < minDistance }) { continue }
+            chosen.append(color)
             if chosen.count == count { break }
         }
         return chosen
     }
 
-    /// The colour as the cover has it. A very dark colour gets a small lift, so
+    /// The color as the cover has it. A very dark color gets a small lift, so
     /// its node can be seen; nothing else changes, so the picture matches the art.
-    private static func usable(_ colour: SIMD3<Float>) -> SIMD3<Float> {
-        let luma = luminance(colour)
-        guard luma < 0.09, luma > 0.0001 else { return colour }
-        return min(SIMD3(repeating: 1), colour * (0.09 / luma))
+    private static func usable(_ color: SIMD3<Float>) -> SIMD3<Float> {
+        let luma = luminance(color)
+        guard luma < 0.09, luma > 0.0001 else { return color }
+        return min(SIMD3(repeating: 1), color * (0.09 / luma))
     }
 
     private static func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
@@ -239,7 +239,7 @@ final class ArtworkPalette {
         return sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
     }
 
-    /// Hue in turns, 0...6, so the colours can be put in wheel order.
+    /// Hue in turns, 0...6, so the colors can be put in wheel order.
     private static func hue(_ c: SIMD3<Float>) -> Float {
         let high = max(c.x, max(c.y, c.z))
         let low = min(c.x, min(c.y, c.z))

@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import simd
 
-/// A curated five-stop colour ramp. Stored as display sRGB, converted to
+/// A curated five-stop color ramp. Stored as display sRGB, converted to
 /// linear light for the renderer so gradients and glows mix correctly.
 public struct Palette: Identifiable, Hashable, Sendable {
     public let id: Int
@@ -49,7 +49,7 @@ public struct Palette: Identifiable, Hashable, Sendable {
         all[min(max(index, 0), all.count - 1)]
     }
 
-    // MARK: - Colour space
+    // MARK: - Color space
 
     public static func toLinear(_ c: Float) -> Float {
         c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)

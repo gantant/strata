@@ -1,7 +1,7 @@
 import Foundation
 
 /// The only settings the app keeps: which palette to start on, and whether the
-/// colour loop runs.
+/// color loop runs.
 public struct Recipe: Codable, Equatable, Sendable {
     public var paletteIndex: Int = 0
     public var paletteLoop: Bool = true
@@ -10,7 +10,7 @@ public struct Recipe: Codable, Equatable, Sendable {
     public var bloomFocus: Bool = true
     /// True makes the artwork react to the system audio.
     public var audioReactive: Bool = false
-    /// True lets the colours of the playing album art take over. False keeps the
+    /// True lets the colors of the playing album art take over. False keeps the
     /// chosen palette while the music still moves the picture.
     public var useArtworkColors: Bool = true
 

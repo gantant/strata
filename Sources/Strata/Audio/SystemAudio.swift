@@ -14,7 +14,7 @@ struct AudioReaction: Equatable, Sendable {
     var bass: Float = 0
     /// Short transient on a bass hit, 0...1.
     var beat: Float = 0
-    /// Colour turn in radians, 0 when unused.
+    /// Color turn in radians, 0 when unused.
     var hue: Float = 0
     /// Loudness against this track's own average, 0...1. This is what makes a
     /// quiet song swell as much as a loud one.

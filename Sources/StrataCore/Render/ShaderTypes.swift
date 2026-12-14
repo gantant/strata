@@ -3,7 +3,7 @@ import simd
 
 /// The fixed parts of the Bloom look. Two presets: the close view, where one
 /// large mass sits in the middle of the frame, and the wide view, where the
-/// colour mesh fills it.
+/// color mesh fills it.
 public struct Look: Sendable {
     public let zoom: Float
     public let detail: Float
@@ -34,8 +34,8 @@ public struct Uniforms: Equatable, Sendable {
     /// switch those pixels off.
     public var deepBlack: Float = 1
     public var colorCount: Int32 = 5
-    /// 1 when the colours are a set of separate colours from album art, so each
-    /// node of the mass takes one whole colour. 0 for a palette ramp, where each
+    /// 1 when the colors are a set of separate colors from album art, so each
+    /// node of the mass takes one whole color. 0 for a palette ramp, where each
     /// node takes a tone inside the ramp.
     public var nodeMode: Int32 = 0
     /// Music reaction, 0...1. Zero when the toggle is off or nothing plays.

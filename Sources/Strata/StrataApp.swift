@@ -58,29 +58,26 @@ struct PlayerCommands: Commands {
         CommandGroup(replacing: .newItem) {}
         CommandGroup(replacing: .saveItem) {}
 
-        CommandMenu("Playback") {
-            Button(model.isPlaying ? "Pause" : "Play") { model.togglePlay() }
-                .keyboardShortcut(.space, modifiers: [])
-            Button(model.isLooping ? "Colour Loop ✓" : "Colour Loop") {
-                model.recipe.paletteLoop.toggle()
-            }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button(model.audioReactive ? "React to Music ✓" : "React to Music") {
-                model.toggleAudioReactive()
-            }
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            Button(model.useArtworkColors ? "Album Colours ✓" : "Album Colours") {
-                model.toggleColorSource()
-            }
-            .keyboardShortcut("a", modifiers: [.command, .shift])
-            Button(model.bloomFocus ? "Bloom View: Blob ✓" : "Bloom View: Blob") {
-                model.toggleBloomFocus()
+        CommandMenu("Wallpaper") {
+            @Bindable var model = model
+
+            Toggle("React to Music", isOn: $model.recipe.audioReactive)
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+            Toggle("Use Album Art Colors", isOn: $model.recipe.useArtworkColors)
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+            Toggle("Fade Through Colors", isOn: $model.recipe.paletteLoop)
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+            Divider()
+            Picker("Shape", selection: $model.recipe.bloomFocus) {
+                Text("Blob — one mass in the middle").tag(true)
+                Text("Fullscreen — mesh fills the frame").tag(false)
             }
             .keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
-            Button(model.desktopLive ? "Live Desktop Wallpaper ✓" : "Live Desktop Wallpaper") {
-                model.setDesktopLive(!model.desktopLive)
-            }
+            Toggle("Draw on Desktop", isOn: Binding(
+                get: { model.desktopLive },
+                set: { model.setDesktopLive($0) }
+            ))
             .keyboardShortcut("d", modifiers: [.command, .shift])
             Divider()
             Button("Next Palette") { model.step(by: 1) }

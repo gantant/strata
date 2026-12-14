@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import StrataCore
 
-/// The whole app state: the palette, the colour loop, the Bloom view and whether
+/// The whole app state: the palette, the color loop, the Bloom view and whether
 /// the artwork plays or sits on the desktop.
 @MainActor
 @Observable
@@ -30,7 +30,7 @@ final class PlayerModel {
     var previewTime: Float = 0
     var audioMessage: String?
     private(set) var audioRunning = false
-    /// Colours from the playing album art, when Music gives them.
+    /// Colors from the playing album art, when Music gives them.
     var artworkColors: [SIMD4<Float>] = []
 
     let desktop = DesktopWallpaper()
@@ -57,15 +57,15 @@ final class PlayerModel {
     var audioReactive: Bool { recipe.audioReactive }
     var useArtworkColors: Bool { recipe.useArtworkColors }
 
-    /// True while Music plays and the album art has colours to offer: the choice
+    /// True while Music plays and the album art has colors to offer: the choice
     /// between the palette and the album is only worth showing then.
     var albumColorsAvailable: Bool { !artworkColors.isEmpty }
-    /// True while the album colours are the ones on screen.
+    /// True while the album colors are the ones on screen.
     var albumColorsActive: Bool { recipe.useArtworkColors && albumColorsAvailable }
 
-    /// Colours on screen now: the album art wins while the user asked for it.
+    /// Colors on screen now: the album art wins while the user asked for it.
     var renderColors: [SIMD4<Float>] { albumColorsActive ? artworkColors : paletteColors }
-    /// The colour loop runs only while no album art is in use.
+    /// The color loop runs only while no album art is in use.
     var renderLoop: Bool { recipe.paletteLoop && !albumColorsActive }
 
     func uniforms(time: Float) -> Uniforms {
@@ -84,7 +84,7 @@ final class PlayerModel {
     /// Keep the chosen palette while the music still moves the picture.
     func useMyPalette() { recipe.useArtworkColors = false }
 
-    /// Take the colours from the album art again.
+    /// Take the colors from the album art again.
     func useAlbumColors() { recipe.useArtworkColors = true }
 
     func toggleColorSource() {
@@ -126,7 +126,7 @@ final class PlayerModel {
         }
     }
 
-    // MARK: - Album art colours
+    // MARK: - Album art colors
 
     private func startArtwork() {
         // The mock audio flag must never ask Music for anything.
@@ -146,7 +146,7 @@ final class PlayerModel {
         artworkColors = []
     }
 
-    /// Picking a palette is also a choice for it, so it wins over album colours.
+    /// Picking a palette is also a choice for it, so it wins over album colors.
     func select(palette id: Int) {
         recipe.paletteIndex = Palette.at(id).id
         recipe.useArtworkColors = false

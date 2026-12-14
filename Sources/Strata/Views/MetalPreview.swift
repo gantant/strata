@@ -237,9 +237,9 @@ struct MetalPreview: NSViewRepresentable {
             }
         }
 
-        /// Fades one set of colours into the next. A palette has five colours and
-        /// album art up to nine, so a change of colour source also fades: each
-        /// colour takes the one at the same place in the other set.
+        /// Fades one set of colors into the next. A palette has five colors and
+        /// album art up to nine, so a change of color source also fades: each
+        /// color takes the one at the same place in the other set.
         private func blend(_ from: [SIMD4<Float>], _ to: [SIMD4<Float>], _ t: Float) -> [SIMD4<Float>] {
             guard !from.isEmpty, !to.isEmpty else { return to }
             return to.enumerated().map { index, next in

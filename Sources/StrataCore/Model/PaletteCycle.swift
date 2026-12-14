@@ -4,14 +4,14 @@ import simd
 /// Slow rotation through the palette list for a moving wallpaper.
 ///
 /// Each step holds the current palette, then crossfades into the next one, so
-/// the colour changes never cut. All players (studio preview, ambient window,
-/// live desktop and the screen saver) read their colours from here, so they
+/// the color changes never cut. All players (studio preview, ambient window,
+/// live desktop and the screen saver) read their colors from here, so they
 /// stay in step with the same settings.
 public enum PaletteCycle {
     /// Share of each step spent fading. The rest holds the palette.
     private static let fadePortion: Float = 0.55
 
-    /// Colours at `time` seconds, starting from `baseIndex`.
+    /// Colors at `time` seconds, starting from `baseIndex`.
     /// With `looping` off this is just the base palette.
     public static func colors(baseIndex: Int,
                               looping: Bool,
