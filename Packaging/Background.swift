@@ -76,6 +76,22 @@ ctx.draw(softImage, in: CGRect(x: 0, y: 0, width: width, height: height))
 
 
 
+// A slot for each icon: a translucent rounded rectangle, over the icon and the
+// name that Finder draws under it.
+for centerX in [160.0, 440.0] as [CGFloat] {
+    let plate = CGRect(x: (centerX - 62) * scale, y: height - 320 * scale,
+                       width: 124 * scale, height: 176 * scale)
+    let path = CGPath(roundedRect: plate, cornerWidth: 20 * scale,
+                      cornerHeight: 20 * scale, transform: nil)
+    ctx.addPath(path)
+    ctx.setFillColor(color("#FFFFFF", 0.30))
+    ctx.fillPath()
+    ctx.addPath(path)
+    ctx.setStrokeColor(color("#FFFFFF", 0.46))
+    ctx.setLineWidth(1 * scale)
+    ctx.strokePath()
+}
+
 // A thin line and a chevron, from the app towards the Applications folder.
 let from = at(232, 210)
 let to = at(368, 210)
@@ -128,8 +144,6 @@ func write(_ text: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat,
 }
 
 write("Drag Strata to Applications", size: 15, weight: .semibold, alpha: 1.0, centerY: 92)
-write("Runs on this Mac only. No account, no network.", size: 11, weight: .semibold,
-      alpha: 0.92, centerY: 330)
 
 let picture = ctx.makeImage()!
 let rep = NSBitmapImageRep(cgImage: picture)

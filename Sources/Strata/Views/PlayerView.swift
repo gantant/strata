@@ -178,7 +178,7 @@ private struct PlayerBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white.opacity(0.92))
-            .help(model.desktopLive ? "This is your wallpaper (⌘⇧D)" : "Make this your wallpaper (⌘⇧D)")
+            .help(model.desktopLive ? "This is your desktop wallpaper (⌘⇧D)" : "Use this as your desktop wallpaper (⌘⇧D)")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

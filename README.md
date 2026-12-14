@@ -31,7 +31,7 @@ Strata lives in the menu bar, as the two mountains. The menu has every switch.
 | ⌘⇧A | album art colors, or your palette |
 | ⌘⇧L | color loop |
 | ⌘⇧B | Blob or Fullscreen |
-| ⌘⇧D | make wallpaper |
+| ⌘⇧D | use as desktop wallpaper |
 | ⌘→ ⌘← | next or previous palette |
 
 - Click a color dot to pick a palette. The first dot holds the album colors.
