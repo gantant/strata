@@ -83,6 +83,7 @@ final class SystemAudio {
         }
         isRunning = true
         Lyricist.shared.start()
+        MusicLyrics.shared.start()
         observeDefaultOutput()
         return true
     }
@@ -92,6 +93,7 @@ final class SystemAudio {
         if !mock { teardown() }
         isRunning = false
         Lyricist.shared.stop()
+        MusicLyrics.shared.stop()
         resetAnalysis()
         os_unfair_lock_lock(&lock)
         state = AudioReaction()

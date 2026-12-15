@@ -13,10 +13,14 @@ struct LyricSnapshot: Equatable, Sendable {
     var generation: Int = 0
     var words: [HeardWord] = []
     var lastBirth: TimeInterval = 0
+    /// True when each word carries its own clock time (synced lyric lines).
+    var timed: Bool = false
 }
 
-/// The current phrase, shared by the preview and the desktop wallpaper.
+/// The current phrase, shared by the preview, the desktop wallpaper and both
+/// lyric sources: synced lines from Apple Music, and live speech words.
 final class LyricBoard {
+    static let shared = LyricBoard()
     static let maxWords = 6
     static let maxCharacters = 32
     static let idleHold: TimeInterval = 5.0
@@ -24,10 +28,15 @@ final class LyricBoard {
     private var lock = os_unfair_lock_s()
     private var state = LyricSnapshot()
 
+    /// Add one live word. Ignored while synced lyrics own the board.
     func append(_ raw: String, at now: TimeInterval) {
         let word = LyricBoard.clean(raw)
         guard !word.isEmpty else { return }
         os_unfair_lock_lock(&lock)
+        guard !state.timed else {
+            os_unfair_lock_unlock(&lock)
+            return
+        }
         if !state.words.isEmpty, now - state.lastBirth > LyricBoard.idleHold {
             state.generation += 1
             state.words.removeAll(keepingCapacity: true)
@@ -50,15 +59,23 @@ final class LyricBoard {
         let word = LyricBoard.clean(raw)
         guard !word.isEmpty else { return }
         os_unfair_lock_lock(&lock)
+        guard !state.timed else {
+            os_unfair_lock_unlock(&lock)
+            return
+        }
         if !state.words.isEmpty {
             state.words[state.words.count - 1].text = word
         }
         os_unfair_lock_unlock(&lock)
     }
 
-    /// Remove a phrase that has been quiet for a while.
+    /// Remove a live phrase that has been quiet for a while.
     func clearIfIdle(at now: TimeInterval) {
         os_unfair_lock_lock(&lock)
+        guard !state.timed else {
+            os_unfair_lock_unlock(&lock)
+            return
+        }
         if !state.words.isEmpty, now - state.lastBirth > LyricBoard.idleHold {
             state.generation += 1
             state.words.removeAll()
@@ -67,8 +84,35 @@ final class LyricBoard {
         os_unfair_lock_unlock(&lock)
     }
 
+    /// Show a whole synced line at once. Each word has the clock time at which
+    /// it starts to carve in; an empty list hides the line. Speech words are
+    /// ignored while timed lines are active.
+    func showTimed(_ words: [HeardWord]) {
+        os_unfair_lock_lock(&lock)
+        state.timed = true
+        state.generation += 1
+        state.words = words
+        state.lastBirth = CACurrentMediaTime()
+        os_unfair_lock_unlock(&lock)
+    }
+
+    /// Leave synced mode: the timed line leaves and speech words may show again.
+    func endTimed() {
+        os_unfair_lock_lock(&lock)
+        guard state.timed else {
+            os_unfair_lock_unlock(&lock)
+            return
+        }
+        state.timed = false
+        state.generation += 1
+        state.words.removeAll()
+        state.lastBirth = 0
+        os_unfair_lock_unlock(&lock)
+    }
+
     func clear() {
         os_unfair_lock_lock(&lock)
+        state.timed = false
         state.generation += 1
         state.words.removeAll()
         state.lastBirth = 0
@@ -102,7 +146,6 @@ final class Lyricist {
     static let shared = Lyricist()
 
     private let queue = DispatchQueue(label: "studio.strata.lyrics", qos: .utility)
-    private let board = LyricBoard()
     private let mock = CommandLine.arguments.contains("--mock-lyrics")
 
     // Ring buffer: written by the audio thread, read by the lyric queue.
@@ -116,6 +159,7 @@ final class Lyricist {
 
     // Owned by the lyric queue.
     private var wanted = false
+    private var suspended = false
     private var listening = false
     private var timer: DispatchSourceTimer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -134,23 +178,40 @@ final class Lyricist {
         queue.async { [weak self] in
             guard let self else { return }
             self.wanted = true
-            if self.mock {
-                self.startMock()
-                return
-            }
-            switch SFSpeechRecognizer.authorizationStatus() {
-            case .authorized:
-                self.begin()
-            case .notDetermined:
-                SFSpeechRecognizer.requestAuthorization { [weak self] status in
-                    self?.queue.async {
-                        guard let self, self.wanted, status == .authorized else { return }
-                        self.begin()
-                    }
-                }
-            default:
-                break
-            }
+            self.suspended = false
+            self.activate()
+        }
+    }
+
+    /// Pause the speech listener while synced lyrics own the board.
+    func pause() {
+        queue.async { [weak self] in
+            guard let self, !self.mock else { return }
+            self.suspended = true
+            guard self.listening else { return }
+            self.listening = false
+            os_unfair_lock_lock(&self.ringLock)
+            self.accepting = false
+            self.ringCount = 0
+            self.ringWrite = 0
+            os_unfair_lock_unlock(&self.ringLock)
+            self.timer?.cancel()
+            self.timer = nil
+            self.request?.endAudio()
+            self.task?.cancel()
+            self.request = nil
+            self.task = nil
+            self.requestSeconds = 0
+        }
+    }
+
+    /// Start listening again when synced lyrics are gone.
+    func resume() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.suspended = false
+            guard self.wanted, !self.mock else { return }
+            self.activate()
         }
     }
 
@@ -158,6 +219,7 @@ final class Lyricist {
         queue.async { [weak self] in
             guard let self else { return }
             self.wanted = false
+            self.suspended = false
             self.listening = false
             os_unfair_lock_lock(&self.ringLock)
             self.accepting = false
@@ -172,7 +234,29 @@ final class Lyricist {
             self.task = nil
             self.recognizer = nil
             self.requestSeconds = 0
-            self.board.clear()
+            LyricBoard.shared.clear()
+        }
+    }
+
+    private func activate() {
+        guard wanted, !listening, !suspended else { return }
+        if mock {
+            startMock()
+            return
+        }
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized:
+            begin()
+        case .notDetermined:
+            SFSpeechRecognizer.requestAuthorization { [weak self] status in
+                self?.queue.async {
+                    guard let self, self.wanted, !self.suspended, !self.listening,
+                          status == .authorized else { return }
+                    self.begin()
+                }
+            }
+        default:
+            break
         }
     }
 
@@ -196,14 +280,10 @@ final class Lyricist {
         os_unfair_lock_unlock(&ringLock)
     }
 
-    func snapshot() -> LyricSnapshot {
-        board.snapshot()
-    }
-
     // MARK: - Recognition
 
     private func begin() {
-        guard wanted, !listening else { return }
+        guard wanted, !listening, !suspended else { return }
         guard let recognizer = Lyricist.makeRecognizer() else { return }
         self.recognizer = recognizer
         listening = true
@@ -270,7 +350,7 @@ final class Lyricist {
 
     private func tick() {
         guard listening, wanted else { return }
-        board.clearIfIdle(at: CACurrentMediaTime())
+        LyricBoard.shared.clearIfIdle(at: CACurrentMediaTime())
         drain()
         // A recognition request is meant for a short passage. Start a fresh one
         // before the old one ends, and keep the words already on screen.
@@ -328,11 +408,11 @@ final class Lyricist {
         let now = CACurrentMediaTime()
         if texts.count > pushedCount {
             for index in pushedCount..<texts.count {
-                board.append(texts[index], at: now)
+                LyricBoard.shared.append(texts[index], at: now)
             }
         } else if texts.count == pushedCount, pushedCount > 0,
                   texts[pushedCount - 1] != previousTexts[pushedCount - 1] {
-            board.replaceLast(texts[pushedCount - 1])
+            LyricBoard.shared.replaceLast(texts[pushedCount - 1])
         }
         pushedCount = texts.count
         previousTexts = texts
@@ -352,9 +432,9 @@ final class Lyricist {
         timer.setEventHandler { [weak self] in
             guard let self, self.wanted else { return }
             let now = CACurrentMediaTime()
-            self.board.append(words[self.mockIndex % words.count], at: now)
+            LyricBoard.shared.append(words[self.mockIndex % words.count], at: now)
             self.mockIndex += 1
-            self.board.clearIfIdle(at: now)
+            LyricBoard.shared.clearIfIdle(at: now)
         }
         timer.resume()
         self.timer = timer

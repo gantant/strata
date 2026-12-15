@@ -217,7 +217,7 @@ struct MetalPreview: NSViewRepresentable {
             if lyricRenderer == nil {
                 lyricRenderer = LyricRenderer(device: engine.device)
             }
-            let lyricFrame = lyricRenderer?.frame(Lyricist.shared.snapshot(), now: now) ?? LyricFrame()
+            let lyricFrame = lyricRenderer?.frame(LyricBoard.shared.snapshot(), now: now) ?? LyricFrame()
 
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
             engine.encode(into: encoder,

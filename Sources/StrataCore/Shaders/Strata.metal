@@ -32,13 +32,13 @@ struct Uniforms {
 
 // Layout-identical mirror: LyricUniforms in ShaderTypes.swift.
 struct LyricUniforms {
-    float4 rect[8];      // 0    word box in the text texture: x0, x1, y0, y1
-    float4 anim[8];      // 128  reveal, opacity, spare, spare
-    int    count;        // 256
-    float  strength;     // 260
-    float  pad0;         // 264
-    float  pad1;         // 268
-};                       // stride 272
+    float4 rect[14];     // 0    word box in the text texture: x0, x1, y0, y1
+    float4 anim[14];     // 224  reveal, opacity, spare, spare
+    int    count;        // 448
+    float  strength;     // 452
+    float  pad0;         // 456
+    float  pad1;         // 460
+};                       // stride 464
 
 constexpr sampler lyricSampler(filter::linear, address::clamp_to_edge);
 

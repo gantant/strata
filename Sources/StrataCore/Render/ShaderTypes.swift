@@ -82,7 +82,7 @@ public struct Uniforms: Equatable, Sendable {
 /// each word in the text texture. Mirrors `struct LyricUniforms` in
 /// Strata.metal (stride 272).
 public struct LyricUniforms: Equatable, Sendable {
-    public static let maxWords = 8
+    public static let maxWords = 14
     public var rect0 = SIMD4<Float>()
     public var rect1 = SIMD4<Float>()
     public var rect2 = SIMD4<Float>()
@@ -91,6 +91,12 @@ public struct LyricUniforms: Equatable, Sendable {
     public var rect5 = SIMD4<Float>()
     public var rect6 = SIMD4<Float>()
     public var rect7 = SIMD4<Float>()
+    public var rect8 = SIMD4<Float>()
+    public var rect9 = SIMD4<Float>()
+    public var rect10 = SIMD4<Float>()
+    public var rect11 = SIMD4<Float>()
+    public var rect12 = SIMD4<Float>()
+    public var rect13 = SIMD4<Float>()
     public var anim0 = SIMD4<Float>()
     public var anim1 = SIMD4<Float>()
     public var anim2 = SIMD4<Float>()
@@ -99,7 +105,13 @@ public struct LyricUniforms: Equatable, Sendable {
     public var anim5 = SIMD4<Float>()
     public var anim6 = SIMD4<Float>()
     public var anim7 = SIMD4<Float>()
-    /// Number of words to draw, 0...8.
+    public var anim8 = SIMD4<Float>()
+    public var anim9 = SIMD4<Float>()
+    public var anim10 = SIMD4<Float>()
+    public var anim11 = SIMD4<Float>()
+    public var anim12 = SIMD4<Float>()
+    public var anim13 = SIMD4<Float>()
+    /// Number of words to draw, 0...14.
     public var count: Int32 = 0
     /// Strength of the carved edge, 0...1.
     public var strength: Float = 1
@@ -121,7 +133,13 @@ public struct LyricUniforms: Equatable, Sendable {
         case 4: rect4 = rect; anim4 = anim
         case 5: rect5 = rect; anim5 = anim
         case 6: rect6 = rect; anim6 = anim
-        default: rect7 = rect; anim7 = anim
+        case 7: rect7 = rect; anim7 = anim
+        case 8: rect8 = rect; anim8 = anim
+        case 9: rect9 = rect; anim9 = anim
+        case 10: rect10 = rect; anim10 = anim
+        case 11: rect11 = rect; anim11 = anim
+        case 12: rect12 = rect; anim12 = anim
+        default: rect13 = rect; anim13 = anim
         }
     }
 }
@@ -130,8 +148,8 @@ public enum ShaderLayout {
     /// Guards the Swift/Metal struct contract at launch.
     public static var isValid: Bool {
         MemoryLayout<Uniforms>.stride == 176
-            && MemoryLayout<LyricUniforms>.stride == 272
-            && MemoryLayout<LyricUniforms>.offset(of: \.anim0) == 128
-            && MemoryLayout<LyricUniforms>.offset(of: \.count) == 256
+            && MemoryLayout<LyricUniforms>.stride == 464
+            && MemoryLayout<LyricUniforms>.offset(of: \.anim0) == 224
+            && MemoryLayout<LyricUniforms>.offset(of: \.count) == 448
     }
 }

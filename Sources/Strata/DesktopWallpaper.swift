@@ -83,7 +83,7 @@ final class DesktopWallpaper {
             if lyricRenderer == nil {
                 lyricRenderer = LyricRenderer(device: engine.device)
             }
-            let lyricFrame = lyricRenderer?.frame(Lyricist.shared.snapshot(), now: CACurrentMediaTime()) ?? LyricFrame()
+            let lyricFrame = lyricRenderer?.frame(LyricBoard.shared.snapshot(), now: CACurrentMediaTime()) ?? LyricFrame()
 
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
             engine.encode(into: encoder, uniforms: uniforms, colors: colors,

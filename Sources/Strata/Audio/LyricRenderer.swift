@@ -55,7 +55,7 @@ final class LyricRenderer {
             } else {
                 pending = snapshot
             }
-        } else if fadeStart == nil, !snapshot.words.isEmpty,
+        } else if fadeStart == nil, !snapshot.timed, !snapshot.words.isEmpty,
                   snapshot.words.map(\.text) != shownWords {
             refresh(snapshot, now: now)
         }
@@ -98,8 +98,12 @@ final class LyricRenderer {
         var next: [Placed] = []
         let count = min(rects.count, snapshot.words.count)
         for index in 0..<count {
-            next.append(Placed(rect: rects[index],
-                               revealStart: now + Double(index) * Self.wordStagger))
+            // Synced lines carry the exact clock time of each word; live speech
+            // words arrive in small bursts, so they are spaced a little apart.
+            let start = snapshot.timed
+                ? snapshot.words[index].birth
+                : now + Double(index) * Self.wordStagger
+            next.append(Placed(rect: rects[index], revealStart: start))
         }
         placed = next
     }
@@ -107,6 +111,7 @@ final class LyricRenderer {
     /// The same phrase gained a word, or its last word changed. Earlier words
     /// keep their carving progress; a new word starts now.
     private func refresh(_ snapshot: LyricSnapshot, now: TimeInterval) {
+        guard !snapshot.timed else { return }
         let texts = snapshot.words.map(\.text)
         guard ensureMask(), let rects = rasterize(texts) else {
             placed = []
