@@ -9,6 +9,8 @@ public final class RenderEngine: @unchecked Sendable {
     public let device: MTLDevice
     public let commandQueue: MTLCommandQueue
     public let pipeline: MTLRenderPipelineState
+    /// A black 1 by 1 texture, bound when there are no lyric words to draw.
+    public let emptyMask: MTLTexture?
 
     public init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -33,6 +35,19 @@ public final class RenderEngine: @unchecked Sendable {
             return nil
         }
 
+        let maskDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r8Unorm, width: 1, height: 1, mipmapped: false)
+        maskDescriptor.usage = .shaderRead
+        maskDescriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        guard let mask = device.makeTexture(descriptor: maskDescriptor) else { return nil }
+        var zero: UInt8 = 0
+        withUnsafeBytes(of: &zero) { raw in
+            if let base = raw.baseAddress {
+                mask.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0,
+                             withBytes: base, bytesPerRow: 1)
+            }
+        }
+        emptyMask = mask
         self.device = device
         self.commandQueue = queue
     }
@@ -89,7 +104,9 @@ public final class RenderEngine: @unchecked Sendable {
 
     public func encode(into encoder: MTLRenderCommandEncoder,
                        uniforms: Uniforms,
-                       colors: [SIMD4<Float>]) {
+                       colors: [SIMD4<Float>],
+                       lyrics: LyricUniforms = LyricUniforms(),
+                       lyricMask: MTLTexture? = nil) {
         var uniformValue = uniforms
         var palette = colors
         if palette.count < 2 {
@@ -98,6 +115,9 @@ public final class RenderEngine: @unchecked Sendable {
         // The shader reads as many colors as it is told about, so the count must
         // never pass the number that is actually here.
         uniformValue.colorCount = Int32(min(Int(uniformValue.colorCount), palette.count))
+
+        var lyricValue = lyrics
+        lyricValue.count = Int32(min(max(Int(lyricValue.count), 0), LyricUniforms.maxWords))
 
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniformValue,
@@ -108,6 +128,10 @@ public final class RenderEngine: @unchecked Sendable {
                 encoder.setFragmentBytes(base, length: raw.count, index: 1)
             }
         }
+        encoder.setFragmentBytes(&lyricValue,
+                                 length: MemoryLayout<LyricUniforms>.stride,
+                                 index: 2)
+        encoder.setFragmentTexture(lyricMask ?? emptyMask, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 }

@@ -44,6 +44,7 @@ final class DesktopWallpaper {
         /// Wall-clock seconds, so the palette loop keeps its own pace.
         var clock: Float = 0
         private var smoother = ReactionSmoother()
+        private var lyricRenderer: LyricRenderer?
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
@@ -79,8 +80,14 @@ final class DesktopWallpaper {
             pass.colorAttachments[0].loadAction = .clear
             pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 
+            if lyricRenderer == nil {
+                lyricRenderer = LyricRenderer(device: engine.device)
+            }
+            let lyricFrame = lyricRenderer?.frame(Lyricist.shared.snapshot(), now: CACurrentMediaTime()) ?? LyricFrame()
+
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-            engine.encode(into: encoder, uniforms: uniforms, colors: colors)
+            engine.encode(into: encoder, uniforms: uniforms, colors: colors,
+                          lyrics: lyricFrame.uniforms, lyricMask: lyricFrame.mask)
             encoder.endEncoding()
             buffer.present(drawable)
             buffer.commit()

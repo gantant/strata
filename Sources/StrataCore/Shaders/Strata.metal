@@ -24,11 +24,23 @@ struct Uniforms {
     float4 wave1;        // 112
     float4 wave2;        // 128
     float4 wave3;        // 144
-    float  reactPulse;   // 160
-    float  reactSpread;  // 164
-    float  reactSharp;   // 168
-    float  reactTreble;  // 172
+    float  reactSpread;  // 160
+    float  reactSharp;   // 164
+    float  reactTreble;  // 168
+    float  pad;          // 172
 };                       // stride 176
+
+// Layout-identical mirror: LyricUniforms in ShaderTypes.swift.
+struct LyricUniforms {
+    float4 rect[8];      // 0    word box in the text texture: x0, x1, y0, y1
+    float4 anim[8];      // 128  reveal, opacity, spare, spare
+    int    count;        // 256
+    float  strength;     // 260
+    float  pad0;         // 264
+    float  pad1;         // 268
+};                       // stride 272
+
+constexpr sampler lyricSampler(filter::linear, address::clamp_to_edge);
 
 // MARK: - Hashing
 
@@ -180,17 +192,12 @@ static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
         acc = hueTurn(acc, u.reactHue * 0.8);
     }
     acc *= 1.0 + 0.24 * u.reactLevel;
-    // A hit adds saturation and light for a moment.
-    float lumaAcc = dot(acc, float3(0.2126, 0.7152, 0.0722));
-    acc = mix(float3(lumaAcc), acc, 1.0 + 0.45 * u.reactPulse);
-    acc *= 1.0 + 0.18 * u.reactPulse;
-
     float3 deep = u.nodeMode != 0 ? c[0].rgb : palette(c, u.colorCount, 0.04);
     float3 col = mix(deep, acc, 0.94);
     col += deep * 0.40 * smoothstep(-1.0, 0.6, p.y);
     col = col / (1.0 + col * 0.30);
     col += pow(saturate(dot(acc, float3(0.33))), 3.0) * u.glow
-           * (0.30 + 0.35 * u.reactLevel + 0.25 * u.reactTreble + 0.55 * u.reactPulse);
+           * (0.30 + 0.35 * u.reactLevel + 0.25 * u.reactTreble);
     return col;
 }
 
@@ -209,7 +216,9 @@ vertex VSOut strata_vertex(uint vid [[vertex_id]]) {
 
 fragment float4 strata_fragment(VSOut in [[stage_in]],
                                 constant Uniforms &u [[buffer(0)]],
-                                constant float4 *colors [[buffer(1)]]) {
+                                constant float4 *colors [[buffer(1)]],
+                                constant LyricUniforms &lyrics [[buffer(2)]],
+                                texture2d<float> lyricMask [[texture(0)]]) {
     float2 frag = in.position.xy;
     float2 uv = frag / u.resolution;
     // Viewport y grows downward; flip so +y is up. The short side of the frame
@@ -225,19 +234,66 @@ fragment float4 strata_fragment(VSOut in [[stage_in]],
     float2 q = (uv - 0.5) * float2(u.aspect, -1.0) * 2.0;
     float ang = atan2(q.y, q.x) * 0.15915494 + 0.5;
     float wave = waveAt(u, ang);
-    float presence = saturate(u.reactLevel + 0.5 * u.reactPulse);
+    float presence = saturate(u.reactLevel);
     p *= 1.0 - 0.14 * presence * (wave - 0.5);
 
     float3 col = bloom(p, u, colors);
 
-    // The waveform also shows as a soft ribbon: a closed loop whose radius is
-    // the loudness of the last second, read around the frame.
-    if (presence > 0.01) {
-        float radius = 0.68 + 0.20 * (wave - 0.5) + 0.02 * u.reactPulse;
-        float edge = (length(q) - radius) / 0.050;
-        float ribbon = exp(-edge * edge);
-        float3 ribbonColor = u.nodeMode != 0 ? colors[1].rgb : palette(colors, u.colorCount, 0.62);
-        col += ribbonColor * ribbon * presence * (0.02 + 0.26 * wave);
+    // Lyrics are carved into the mass: each word cuts a hollow out of the
+    // color and light. A lit rim and a bright chisel edge sweep along the word
+    // as it appears.
+    if (lyrics.count > 0) {
+        float halfW = min(1.08, 0.66 * u.aspect);
+        float halfH = halfW * (400.0 / 1280.0);
+        float2 t = float2(q.x / (2.0 * halfW) + 0.5, 0.5 - q.y / (2.0 * halfH));
+        if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
+            float mask = lyricMask.sample(lyricSampler, t).r;
+            int wi = -1;
+            float localX = 0.0;
+            float reveal = 1.0;
+            float fade = 0.0;
+            for (int i = 0; i < lyrics.count; ++i) {
+                float4 r = lyrics.rect[i];
+                if (t.x >= r.x && t.x <= r.y && t.y >= r.z && t.y <= r.w) {
+                    localX = (t.x - r.x) / max(r.y - r.x, 1e-4);
+                    reveal = lyrics.anim[i].x;
+                    fade = lyrics.anim[i].y;
+                    wi = i;
+                    break;
+                }
+            }
+            if (wi >= 0 && fade > 0.001) {
+                float front = reveal * 1.10;
+                float cut = smoothstep(0.0, 0.10, front - localX);
+                float carved = mask * cut * fade;
+                if (carved > 0.001) {
+                    // Bevel: light from the upper left. The inner edge on the
+                    // upper left falls into shadow, the lower right catches it.
+                    float2 px = float2(2.0 / 1280.0, 2.0 / 400.0);
+                    float mNW = lyricMask.sample(lyricSampler, t - px).r;
+                    float mSE = lyricMask.sample(lyricSampler, t + px).r;
+                    float lit = saturate(mNW - mSE);
+                    float shade = saturate(mSE - mNW);
+
+                    float3 deepColor = u.nodeMode != 0 ? colors[0].rgb
+                                                       : palette(colors, u.colorCount, 0.04);
+                    float3 hollow = deepColor * 0.45 + 0.004;
+                    col = mix(col, hollow, carved * 0.94);
+                    col *= 1.0 - 0.26 * shade * carved;
+
+                    float3 rimColor = u.nodeMode != 0 ? colors[1].rgb
+                                                      : palette(colors, u.colorCount, 0.80);
+                    col += rimColor * (0.32 * lit * carved);
+
+                    // The chisel edge: a thin bright line at the carving front.
+                    float edge = exp(-pow((localX - (front - 0.06)) / 0.045, 2.0));
+                    float glint = mask * edge * fade
+                                  * smoothstep(0.0, 0.04, reveal)
+                                  * (1.0 - smoothstep(0.88, 1.0, reveal));
+                    col += rimColor * (1.10 * glint);
+                }
+            }
+        }
     }
 
     // Vignette and bloom happen in linear light.

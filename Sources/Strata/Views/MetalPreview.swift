@@ -81,6 +81,7 @@ struct MetalPreview: NSViewRepresentable {
         private var speed: Float = 3
         private var reactive = false
         private var smoother = ReactionSmoother()
+        private var lyricRenderer: LyricRenderer?
         private var colorLoop = false
         private var loopSeconds: Double = 45
         private var paletteIndex = 0
@@ -213,10 +214,17 @@ struct MetalPreview: NSViewRepresentable {
             pass.colorAttachments[0].loadAction = .clear
             pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
 
+            if lyricRenderer == nil {
+                lyricRenderer = LyricRenderer(device: engine.device)
+            }
+            let lyricFrame = lyricRenderer?.frame(Lyricist.shared.snapshot(), now: now) ?? LyricFrame()
+
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
             engine.encode(into: encoder,
                           uniforms: live,
-                          colors: liveColors.isEmpty ? targetColors : liveColors)
+                          colors: liveColors.isEmpty ? targetColors : liveColors,
+                          lyrics: lyricFrame.uniforms,
+                          lyricMask: lyricFrame.mask)
             encoder.endEncoding()
             buffer.present(drawable)
             buffer.commit()

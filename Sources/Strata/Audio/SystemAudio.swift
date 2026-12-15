@@ -21,10 +21,6 @@ struct AudioReaction: Equatable, Sendable {
     var bands = SIMD8<Float>()
     /// Brightness of the sound: 0 dark, 0.5 middle, 1 bright.
     var centroid: Float = 0.5
-    /// Seconds per beat. Zero while the tempo is unknown.
-    var period: Float = 0
-    /// How sure the tempo is, 0...1.
-    var confidence: Float = 0
 }
 
 final class SystemAudio {
@@ -61,7 +57,6 @@ final class SystemAudio {
     private var bands = SIMD8<Float>()
     private var centroid: Float = 0.5
     private var spectrum = SpectrumAnalyzer(sampleRate: 48000)
-    private var tempo = BeatTracker()
     private var tapRate: Double = 0
     /// Copy of the left channel of the last block, for the spectrum.
     private var mono = [Float](repeating: 0, count: 16384)
@@ -74,6 +69,9 @@ final class SystemAudio {
         lastError = nil
         if mock {
             isRunning = true
+            if CommandLine.arguments.contains("--mock-lyrics") {
+                Lyricist.shared.start()
+            }
             return true
         }
         do {
@@ -84,6 +82,7 @@ final class SystemAudio {
             return false
         }
         isRunning = true
+        Lyricist.shared.start()
         observeDefaultOutput()
         return true
     }
@@ -92,6 +91,7 @@ final class SystemAudio {
         guard isRunning else { return }
         if !mock { teardown() }
         isRunning = false
+        Lyricist.shared.stop()
         resetAnalysis()
         os_unfair_lock_lock(&lock)
         state = AudioReaction()
@@ -105,7 +105,7 @@ final class SystemAudio {
                let value = Float(fixed) {
                 return AudioReaction(level: 0.4 + 0.4 * value, bass: value, beat: value,
                                      drive: 0.45 + 0.5 * value, bands: SIMD8(repeating: value),
-                                     centroid: 0.5, period: 0, confidence: 0)
+                                     centroid: 0.5)
             }
             let t = Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000))
             // Slow bars, a moving spectrum, and a hit every 2 s.
@@ -120,7 +120,7 @@ final class SystemAudio {
             let mockCentroid = 0.5 + 0.25 * sin(t * 0.7)
             return AudioReaction(level: 0.4 + 0.3 * bass, bass: min(1, bass + hit * 0.6),
                                  beat: hit, drive: 0.45 + 0.4 * bass + hit * 0.3,
-                                 bands: mockBands, centroid: mockCentroid, period: 0.5, confidence: 0.8)
+                                 bands: mockBands, centroid: mockCentroid)
         }
         os_unfair_lock_lock(&lock)
         let snapshot = state
@@ -327,41 +327,29 @@ final class SystemAudio {
 
         // Only a clear hit counts: the band must rise to twice its short average.
         // A steady track has small wiggles, and they must not move the mass.
-        // When the tempo is known, one hit is allowed per beat, so a hi-hat
-        // between two beats does not count as a second beat.
         let threshold: Float = 1.0
-        let knownPeriod = tempo.period
-        let locked = tempo.confidence > 0.6 && knownPeriod > 0.28 && knownPeriod < 1.4
-        let gap: Double = locked ? Double(max(0.10, 0.60 * knownPeriod)) : 0.14
+        let gap: Double = 0.14
         var beatTarget: Float = 0
-        var strong = false
         if rise > threshold, positionSeconds - lastBeatSeconds > gap {
             beatTarget = min(1, (rise - threshold) * 0.6)
-            // A low or middle band hit is a kick, a snare or a clap. The tempo
-            // follows those only; a hi-hat alone does not set the beat.
-            strong = max(lowRise, midRise) > threshold
             lastBeatSeconds = positionSeconds
         }
         beatState = Self.follow(beatState, beatTarget, attack: 0.5, release: 0.085)
 
-        // The spectrum and the tempo come from the same sound. The spectrum runs
-        // on every 1024 samples; the tempo counts the strong hits only.
+        // The spectrum runs on every 1024 samples. The same sound goes to the
+        // lyric listener, which copies it into its own small ring buffer.
         mono.withUnsafeBufferPointer { buffer in
-            if let base = buffer.baseAddress, let frame = spectrum.push(base, count: processed) {
+            guard let base = buffer.baseAddress else { return }
+            Lyricist.shared.feed(base, count: processed, rate: rate)
+            if let frame = spectrum.push(base, count: processed) {
                 bands = frame.bands
                 centroid = frame.centroid
             }
         }
-        let blockSeconds = Float(processed) / rate
-        if beatTarget > 0, strong {
-            tempo.hit(at: Float(positionSeconds))
-        }
-        tempo.advance(dt: blockSeconds)
 
         os_unfair_lock_lock(&lock)
         state = AudioReaction(level: levelState, bass: bassState, beat: beatState, drive: driveState,
-                              bands: bands, centroid: centroid,
-                              period: tempo.period, confidence: tempo.confidence)
+                              bands: bands, centroid: centroid)
         os_unfair_lock_unlock(&lock)
     }
 
@@ -385,7 +373,6 @@ final class SystemAudio {
         bands = .zero
         centroid = 0.5
         spectrum.reset()
-        tempo.reset()
     }
 
     private static func follow(_ current: Float, _ target: Float, attack: Float, release: Float) -> Float {

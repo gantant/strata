@@ -54,14 +54,14 @@ public struct Uniforms: Equatable, Sendable {
     public var wave1: SIMD4<Float> = .zero
     public var wave2: SIMD4<Float> = .zero
     public var wave3: SIMD4<Float> = .zero
-    /// Short flash on a hit, 0...1.
-    public var reactPulse: Float = 0
     /// Low mids: node spread, 0...1.
     public var reactSpread: Float = 0
     /// High mids: edge sharpness, 0...1.
     public var reactSharp: Float = 0
     /// Treble: glow, 0...1.
     public var reactTreble: Float = 0
+    /// Padding to the 16-byte alignment of the C layout.
+    public var pad: Float = 0
 
     public init() {}
 
@@ -78,9 +78,60 @@ public struct Uniforms: Equatable, Sendable {
     }
 }
 
+/// One frame of lyric words for the shader: layout box and reveal state of
+/// each word in the text texture. Mirrors `struct LyricUniforms` in
+/// Strata.metal (stride 272).
+public struct LyricUniforms: Equatable, Sendable {
+    public static let maxWords = 8
+    public var rect0 = SIMD4<Float>()
+    public var rect1 = SIMD4<Float>()
+    public var rect2 = SIMD4<Float>()
+    public var rect3 = SIMD4<Float>()
+    public var rect4 = SIMD4<Float>()
+    public var rect5 = SIMD4<Float>()
+    public var rect6 = SIMD4<Float>()
+    public var rect7 = SIMD4<Float>()
+    public var anim0 = SIMD4<Float>()
+    public var anim1 = SIMD4<Float>()
+    public var anim2 = SIMD4<Float>()
+    public var anim3 = SIMD4<Float>()
+    public var anim4 = SIMD4<Float>()
+    public var anim5 = SIMD4<Float>()
+    public var anim6 = SIMD4<Float>()
+    public var anim7 = SIMD4<Float>()
+    /// Number of words to draw, 0...8.
+    public var count: Int32 = 0
+    /// Strength of the carved edge, 0...1.
+    public var strength: Float = 1
+    public var pad0: Float = 0
+    public var pad1: Float = 0
+
+    public init() {}
+
+    /// Set one word: its box in the text texture (x0, x1, y0, y1), its reveal
+    /// progress 0...1 and its opacity 0...1.
+    public mutating func setWord(_ index: Int, rect: SIMD4<Float>, reveal: Float, alpha: Float) {
+        guard index >= 0, index < Self.maxWords else { return }
+        let anim = SIMD4<Float>(reveal, alpha, 0, 0)
+        switch index {
+        case 0: rect0 = rect; anim0 = anim
+        case 1: rect1 = rect; anim1 = anim
+        case 2: rect2 = rect; anim2 = anim
+        case 3: rect3 = rect; anim3 = anim
+        case 4: rect4 = rect; anim4 = anim
+        case 5: rect5 = rect; anim5 = anim
+        case 6: rect6 = rect; anim6 = anim
+        default: rect7 = rect; anim7 = anim
+        }
+    }
+}
+
 public enum ShaderLayout {
     /// Guards the Swift/Metal struct contract at launch.
     public static var isValid: Bool {
         MemoryLayout<Uniforms>.stride == 176
+            && MemoryLayout<LyricUniforms>.stride == 272
+            && MemoryLayout<LyricUniforms>.offset(of: \.anim0) == 128
+            && MemoryLayout<LyricUniforms>.offset(of: \.count) == 256
     }
 }

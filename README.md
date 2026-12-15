@@ -7,11 +7,13 @@ is pre-rendered: the shapes and colors are new each time you look.
 
 1. Two shapes: a **Blob** in the middle, or **Fullscreen**.
 2. Reacts to music. Any app works, and Apple Music adds the album colors.
-3. **Color Loop** fades through colors without a jump.
-4. Twelve palettes, from Ember to Deep Ice.
-5. Draws on the desktop, under your windows and files.
-6. Menu bar app. No Dock icon, and no window in your way.
-7. Stays quiet: 24 fps, and it stops drawing when nothing can see it.
+3. **Lyrics** in the middle: the words are carved into the blob in a rounded
+   font, one by one, as the voice sings them.
+4. **Color Loop** fades through colors without a jump.
+5. Twelve palettes, from Ember to Deep Ice.
+6. Draws on the desktop, under your windows and files.
+7. Menu bar app. No Dock icon, and no window in your way.
+8. Stays quiet: 24 fps, and it stops drawing when nothing can see it.
 
 ## Install
 
@@ -36,7 +38,11 @@ Strata lives in the menu bar, as the two mountains. The menu has every switch.
 
 - Click a color dot to pick a palette. The first dot holds the album colors.
 - The first time you react to music, macOS asks for **System Audio Recording**
-  permission. Strata measures the sound. It never records it, and never sends it.
+  permission. For the lyrics, it also asks for **Speech Recognition**. Strata
+  measures and understands the sound on this Mac. It never records it, and
+  never sends it.
+- The lyrics use speech recognition that runs on this Mac. They appear when the
+  words are clear enough to hear, and only with **React to Music** on.
 - Start on the desktop at login: `open /Applications/Strata.app --args --desktop`
 
 ## Build
