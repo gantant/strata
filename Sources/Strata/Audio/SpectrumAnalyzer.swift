@@ -30,9 +30,11 @@ final class SpectrumAnalyzer {
     private var real: [Float]
     private var imag: [Float]
     private var ranges: [(Int, Int)] = []
-    /// The loudest band peak seen lately, in decibels. One value for all bands,
-    /// so a band with no sound of its own stays low instead of being lifted.
+    /// The loudest band peak seen lately, in decibels.
     private var peak: Float = -90
+    /// The recent peak of each band. A band far below the loudest band has no
+    /// sound of its own, only leakage, and stays at zero.
+    private var bandPeaks = [Float](repeating: -90, count: bandCount)
     private var bands = SIMD8<Float>()
     private var centroid: Float = 0.5
 
@@ -84,6 +86,7 @@ final class SpectrumAnalyzer {
         bands = .zero
         centroid = 0.5
         peak = -90
+        for i in 0..<Self.bandCount { bandPeaks[i] = -90 }
     }
 
     private func analyze() -> Frame {
@@ -138,7 +141,13 @@ final class SpectrumAnalyzer {
         }
         peak = max(loudest, peak - 0.12)
         for i in 0..<Self.bandCount {
-            let target = min(max((dbs[i] - (peak - 42)) / 42, 0), 1)
+            bandPeaks[i] = max(dbs[i], bandPeaks[i] - 0.12)
+            let target: Float
+            if bandPeaks[i] < peak - 48 {
+                target = 0
+            } else {
+                target = min(max((dbs[i] - (bandPeaks[i] - 30)) / 30, 0), 1)
+            }
             let rate: Float = target > bands[i] ? 0.6 : 0.10
             bands[i] += (target - bands[i]) * rate
         }

@@ -102,8 +102,12 @@ struct ReactionSmoother {
             beatClock = 0
         }
         if hitNow {
+            // Every real hit sets the start of the beat clock, so the next flash
+            // lands on the next beat. The hit itself starts a flash only when
+            // enough time has passed: one flash per beat.
+            let minGap: Float = tempoOn ? max(0.20, 0.62 * music.period) : 0.28
             beatClock = 0
-            if sincePulse > 0.16 { fire = true }
+            if sincePulse > minGap { fire = true }
         }
         if fire {
             pulse = min(1, pulse + 0.85)
@@ -111,9 +115,13 @@ struct ReactionSmoother {
         }
 
         // The waveform: one value every 1/12 s, so the ring holds the last 1.3 s.
+        // It follows the bands and the swell, not the overall volume, so it
+        // moves with the drums instead of sitting at one value.
         waveClock += step
         let interval: Float = 1.0 / 12.0
-        let sample = min(1, max(0, glow * 0.75 + swell * 0.35))
+        let meanBand = (bands[0] + bands[1] + bands[2] + bands[3]
+                        + bands[4] + bands[5] + bands[6] + bands[7]) / 8
+        let sample = min(1, max(0, 0.16 + 0.45 * meanBand + 0.62 * swell))
         while waveClock >= interval {
             waveClock -= interval
             wave.removeFirst()

@@ -237,7 +237,7 @@ fragment float4 strata_fragment(VSOut in [[stage_in]],
         float edge = (length(q) - radius) / 0.050;
         float ribbon = exp(-edge * edge);
         float3 ribbonColor = u.nodeMode != 0 ? colors[1].rgb : palette(colors, u.colorCount, 0.62);
-        col += ribbonColor * ribbon * presence * (0.04 + 0.40 * wave);
+        col += ribbonColor * ribbon * presence * (0.02 + 0.26 * wave);
     }
 
     // Vignette and bloom happen in linear light.

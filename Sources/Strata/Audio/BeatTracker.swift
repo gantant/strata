@@ -34,8 +34,9 @@ struct BeatTracker {
         } else if twice {
             confidence = min(1, confidence + 0.08)
         } else if half {
-            period = period / 2
-            confidence = max(0.2, confidence - 0.05)
+            // A hit on the off-beat, like a hi-hat between two beats. It says
+            // nothing new about the tempo, so the period stays where it is.
+            confidence = min(1, confidence + 0.02)
         } else {
             confidence -= 0.25
             if confidence <= 0.02 {

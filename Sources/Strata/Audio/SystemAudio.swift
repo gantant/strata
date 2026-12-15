@@ -60,8 +60,11 @@ final class SystemAudio {
     private var lastBeatSeconds: Double = 0
     private var bands = SIMD8<Float>()
     private var centroid: Float = 0.5
-    private var spectrum = SpectrumAnalyzer()
+    private var spectrum = SpectrumAnalyzer(sampleRate: 48000)
     private var tempo = BeatTracker()
+    private var tapRate: Double = 0
+    /// Copy of the left channel of the last block, for the spectrum.
+    private var mono = [Float](repeating: 0, count: 16384)
 
     // MARK: - Control
 
@@ -174,6 +177,18 @@ final class SystemAudio {
         }
         ioProcID = proc
 
+        var formatAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamFormat,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var asbd = AudioStreamBasicDescription()
+        var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        if AudioObjectGetPropertyData(device, &formatAddress, 0, nil, &formatSize, &asbd) == noErr {
+            tapRate = asbd.mSampleRate
+        }
+        spectrum = SpectrumAnalyzer(sampleRate: Float(tapRate > 0 ? tapRate : 48000))
+
         let startStatus = AudioDeviceStart(device, proc)
         guard startStatus == noErr else {
             teardown()
@@ -235,22 +250,23 @@ final class SystemAudio {
     // MARK: - Analysis
 
     /// Runs on the audio thread. Three one-pole filters split the sound into low,
-    /// middle and high bands; mean square gives each band's energy. No FFT, no
-    /// allocation.
+    /// middle and high bands; mean square gives each band's energy. A copy of
+    /// the left channel goes to the spectrum analyzer. No allocation.
+    ///
+    /// The tap hands over one buffer of interleaved stereo sound, so the frames
+    /// of one channel are the floats divided by the number of channels.
     ///
     /// The beat is the largest rise of any band above its own short average, so
     /// kicks, snares, claps, hats and loud consonants all count, not only bass.
     private func ingest(_ data: UnsafePointer<AudioBufferList>) {
         let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: data))
         guard let first = list.first, let raw = first.mData else { return }
-        let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size
-        guard frames > 0 else { return }
+        let channels = max(Int(first.mNumberChannels), 1)
+        let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / channels
+        guard frames > 0, frames <= mono.count else { return }
         let samples = raw.assumingMemoryBound(to: Float.self)
+        let rate: Float = Float(tapRate > 0 ? tapRate : 48000)
 
-        // Every second sample is enough for levels and bands, and it halves the
-        // work on the audio thread.
-        let stride = 2
-        let rate: Float = 48000 / Float(stride)
         let lowCoefficient: Float = 1 - exp(-2 * Float.pi * 110 / rate)
         let midCoefficient: Float = 1 - exp(-2 * Float.pi * 1600 / rate)
 
@@ -259,10 +275,12 @@ final class SystemAudio {
         var lowSquares: Float = 0
         var midSquares: Float = 0
         var highSquares: Float = 0
-        var processed: Float = 0
+        var processed = 0
         var index = 0
-        while index < frames {
+        let total = frames * channels
+        while index < total {
             let x = samples[index]
+            mono[processed] = x
             lowPass += (x - lowPass) * lowCoefficient
             midPass += (x - midPass) * midCoefficient
             let low = lowPass
@@ -274,30 +292,30 @@ final class SystemAudio {
             midSquares += mid * mid
             highSquares += high * high
             processed += 1
-            index += stride
+            index += channels
         }
         guard processed > 0 else { return }
-        positionSeconds += Double(frames) / 48000
+        let count = Float(processed)
+        positionSeconds += Double(processed) / Double(rate)
 
-        let rms = (sumSquares / processed).squareRoot()
+        let rms = (sumSquares / count).squareRoot()
         let level = Self.normalize(rms, floorDB: -52, rangeDB: 44)
-        let bass = Self.normalize(lowAbs / processed, floorDB: -58, rangeDB: 52)
+        let bass = Self.normalize(lowAbs / count, floorDB: -58, rangeDB: 52)
 
         levelState = Self.follow(levelState, level, attack: 0.55, release: 0.10)
         bassState = Self.follow(bassState, bass, attack: 0.55, release: 0.10)
 
         // How loud the track is on average, so a quiet song still reaches the
         // top of the range. Slow: it follows the song, not the second.
-        // Slow on purpose: a loudness wiggles must not turn into a pulse.
         referenceLevel += (level - referenceLevel) * (level > referenceLevel ? 0.0012 : 0.0006)
         let relative = min(max(level / max(referenceLevel, 0.22), 0), 1)
         driveState = Self.follow(driveState, relative, attack: 0.05, release: 0.012)
 
         // Short band averages: about 80 to 120 ms, so a held note stops counting
         // as a hit soon after it starts.
-        let lowEnergy = lowSquares / processed
-        let midEnergy = midSquares / processed
-        let highEnergy = highSquares / processed
+        let lowEnergy = lowSquares / count
+        let midEnergy = midSquares / count
+        let highEnergy = highSquares / count
         lowAverage += (lowEnergy - lowAverage) * 0.12
         midAverage += (midEnergy - midAverage) * 0.13
         highAverage += (highEnergy - highAverage) * 0.16
@@ -309,24 +327,33 @@ final class SystemAudio {
 
         // Only a clear hit counts: the band must rise to twice its short average.
         // A steady track has small wiggles, and they must not move the mass.
-        // One hit at a time, with at least 200 ms between them, so the picture
-        // breathes with the music and not with the noise.
+        // When the tempo is known, one hit is allowed per beat, so a hi-hat
+        // between two beats does not count as a second beat.
         let threshold: Float = 1.0
+        let knownPeriod = tempo.period
+        let locked = tempo.confidence > 0.6 && knownPeriod > 0.28 && knownPeriod < 1.4
+        let gap: Double = locked ? Double(max(0.10, 0.60 * knownPeriod)) : 0.14
         var beatTarget: Float = 0
-        if rise > threshold, positionSeconds - lastBeatSeconds > 0.20 {
+        var strong = false
+        if rise > threshold, positionSeconds - lastBeatSeconds > gap {
             beatTarget = min(1, (rise - threshold) * 0.6)
+            // A low or middle band hit is a kick, a snare or a clap. The tempo
+            // follows those only; a hi-hat alone does not set the beat.
+            strong = max(lowRise, midRise) > threshold
             lastBeatSeconds = positionSeconds
         }
         beatState = Self.follow(beatState, beatTarget, attack: 0.5, release: 0.085)
 
         // The spectrum and the tempo come from the same sound. The spectrum runs
-        // on every 1024 samples; the tempo counts the hits.
-        if let frame = spectrum.push(samples, count: frames) {
-            bands = frame.bands
-            centroid = frame.centroid
+        // on every 1024 samples; the tempo counts the strong hits only.
+        mono.withUnsafeBufferPointer { buffer in
+            if let base = buffer.baseAddress, let frame = spectrum.push(base, count: processed) {
+                bands = frame.bands
+                centroid = frame.centroid
+            }
         }
-        let blockSeconds = Float(frames) / 48000
-        if beatTarget > 0 {
+        let blockSeconds = Float(processed) / rate
+        if beatTarget > 0, strong {
             tempo.hit(at: Float(positionSeconds))
         }
         tempo.advance(dt: blockSeconds)
