@@ -69,9 +69,6 @@ final class SystemAudio {
         lastError = nil
         if mock {
             isRunning = true
-            if CommandLine.arguments.contains("--mock-lyrics") {
-                Lyricist.shared.start()
-            }
             return true
         }
         do {
@@ -82,8 +79,6 @@ final class SystemAudio {
             return false
         }
         isRunning = true
-        Lyricist.shared.start()
-        MusicLyrics.shared.start()
         observeDefaultOutput()
         return true
     }
@@ -92,8 +87,6 @@ final class SystemAudio {
         guard isRunning else { return }
         if !mock { teardown() }
         isRunning = false
-        Lyricist.shared.stop()
-        MusicLyrics.shared.stop()
         resetAnalysis()
         os_unfair_lock_lock(&lock)
         state = AudioReaction()
@@ -338,11 +331,9 @@ final class SystemAudio {
         }
         beatState = Self.follow(beatState, beatTarget, attack: 0.5, release: 0.085)
 
-        // The spectrum runs on every 1024 samples. The same sound goes to the
-        // lyric listener, which copies it into its own small ring buffer.
+        // The spectrum runs on every 1024 samples.
         mono.withUnsafeBufferPointer { buffer in
             guard let base = buffer.baseAddress else { return }
-            Lyricist.shared.feed(base, count: processed, rate: rate)
             if let frame = spectrum.push(base, count: processed) {
                 bands = frame.bands
                 centroid = frame.centroid

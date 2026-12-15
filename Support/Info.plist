@@ -34,8 +34,6 @@
     <string>Strata. Renders locally on your Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Strata can read the system audio so the wallpaper can move with your music. The sound never leaves this Mac.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Strata turns the words in your music into carved text on the wallpaper. Speech recognition runs on this Mac, and the sound never leaves it.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 </dict>
