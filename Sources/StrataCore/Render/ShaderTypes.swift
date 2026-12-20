@@ -60,8 +60,8 @@ public struct Uniforms: Equatable, Sendable {
     public var reactSharp: Float = 0
     /// Treble: glow, 0...1.
     public var reactTreble: Float = 0
-    /// Padding to the 16-byte alignment of the C layout.
-    public var pad: Float = 0
+    /// Visibility of the picture: 1 is full, 0 fades the blob into black.
+    public var veil: Float = 1
 
     public init() {}
 

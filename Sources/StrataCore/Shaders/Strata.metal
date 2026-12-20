@@ -27,7 +27,7 @@ struct Uniforms {
     float  reactSpread;  // 160
     float  reactSharp;   // 164
     float  reactTreble;  // 168
-    float  pad;          // 172
+    float  veil;         // 172  1 full, 0 faded into black
 };                       // stride 176
 
 // MARK: - Hashing
@@ -148,8 +148,10 @@ static float waveAt(constant Uniforms &u, float position) {
 
 static float3 bloom(float2 p, constant Uniforms &u, constant float4 *c) {
     float t = u.time * 0.22;
-    // High mids sharpen the nodes: the same mass, with a tighter edge.
-    float sharp = mix(1.2, 4.6, u.detail) * (1.0 + 0.40 * u.reactSharp);
+    // High mids sharpen the nodes: the same mass, with a tighter edge. As the
+    // veil falls the edges soften, so the blob blurs as it fades to black.
+    float sharp = mix(1.2, 4.6, u.detail) * (1.0 + 0.40 * u.reactSharp)
+                  * (1.0 - 0.55 * (1.0 - u.veil));
     float3 acc = float3(0.0);
     float wsum = 0.0;
 
@@ -249,5 +251,6 @@ fragment float4 strata_fragment(VSOut in [[stage_in]],
     display += grain * u.grain * 0.075;
     display += (hash12(frag * 0.913 + 3.7) - 0.5) / 255.0;
 
-    return float4(saturate(display), 1.0);
+    // Melt the picture into black. At veil 1 this is an exact multiply by 1.
+    return float4(saturate(display) * saturate(u.veil), 1.0);
 }

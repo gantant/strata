@@ -103,9 +103,11 @@ final class PlayerModel {
         }
 
         guard previewActive || desktopActive else {
-            SystemAudio.shared.stop()
+            // Just hidden for now (fullscreen app, space switch): stop the audio
+            // tap, but keep the album colors so the wallpaper never flashes the
+            // palette when it comes back.
+            if SystemAudio.shared.isRunning { SystemAudio.shared.stop() }
             audioRunning = false
-            stopArtwork()
             return
         }
 

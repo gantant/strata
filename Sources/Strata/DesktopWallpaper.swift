@@ -45,6 +45,11 @@ final class DesktopWallpaper {
         var time: Float = 0
         /// Wall-clock seconds, so the palette loop keeps its own pace.
         var clock: Float = 0
+        /// 1 is fully shown, 0 is faded into black. Starts dark so the wallpaper
+        /// fades in when it appears, and fades out before it pauses.
+        private var veil: Float = 0
+        var targetVeil: Float = 1
+        var pauseWhenClear = false
         private let step: Float
         private var smoother = ReactionSmoother()
         private var reacting = false
@@ -66,8 +71,13 @@ final class DesktopWallpaper {
             time += step * frame.speed
             clock += step
 
+            let follow = 1 - exp(-step / 0.13)
+            veil += (targetVeil - veil) * follow
+            if abs(targetVeil - veil) < 0.004 { veil = targetVeil }
+
             var uniforms = frame.uniforms
             uniforms.time = time
+            uniforms.veil = veil
             uniforms.resolution = SIMD2(Float(view.drawableSize.width), Float(view.drawableSize.height))
             if view.drawableSize.height > 0 {
                 uniforms.aspect = Float(view.drawableSize.width / view.drawableSize.height)
@@ -94,6 +104,11 @@ final class DesktopWallpaper {
             encoder.endEncoding()
             buffer.present(drawable)
             buffer.commit()
+
+            // Once the fade out reaches black, stop drawing until it is needed.
+            if pauseWhenClear, targetVeil == 0, veil == 0 {
+                view.isPaused = true
+            }
         }
     }
 
@@ -283,7 +298,11 @@ final class DesktopWallpaper {
         let covered = !surfaces.contains { $0.window.occlusionState.contains(.visible) }
         let paused = covered || !sessionActive || displaysAsleep
         for surface in surfaces {
-            surface.view.isPaused = paused
+            surface.driver.targetVeil = paused ? 0 : 1
+            surface.driver.pauseWhenClear = paused
+            if !paused {
+                surface.view.isPaused = false
+            }
         }
         setActive(!paused)
     }
