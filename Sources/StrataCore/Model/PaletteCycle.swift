@@ -39,13 +39,6 @@ public enum PaletteCycle {
         }
     }
 
-    public static func colors(recipe: Recipe, time: Float) -> [SIMD4<Float>] {
-        colors(baseIndex: recipe.paletteIndex,
-               looping: recipe.paletteLoop,
-               seconds: recipe.paletteLoopSeconds,
-               time: time)
-    }
-
     private static func smooth(_ t: Float) -> Float {
         let clamped = min(max(t, 0), 1)
         return clamped * clamped * (3 - 2 * clamped)

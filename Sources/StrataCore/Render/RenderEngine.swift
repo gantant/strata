@@ -11,7 +11,8 @@ public final class RenderEngine: @unchecked Sendable {
     public let pipeline: MTLRenderPipelineState
 
     public init?() {
-        guard let device = MTLCreateSystemDefaultDevice(),
+        guard ShaderLayout.isValid,
+              let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue()
         else { return nil }
 

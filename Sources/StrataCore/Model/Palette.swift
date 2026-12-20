@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import simd
 
@@ -9,23 +8,16 @@ public struct Palette: Identifiable, Hashable, Sendable {
     public let name: String
     /// Display-space sRGB, 0...1.
     public let sRGB: [SIMD3<Float>]
+    /// Linear-light RGBA values consumed by the shader. Created once.
+    public let colors: [SIMD4<Float>]
 
     public init(id: Int, name: String, hex: [String]) {
         self.id = id
         self.name = name
-        self.sRGB = hex.map { Palette.parse($0) }
-    }
-
-    /// Linear-light RGBA tuples consumed by the shader.
-    public var colors: [SIMD4<Float>] {
-        sRGB.map { c in
+        let srgb = hex.map { Palette.parse($0) }
+        self.sRGB = srgb
+        self.colors = srgb.map { c in
             SIMD4(Palette.toLinear(c.x), Palette.toLinear(c.y), Palette.toLinear(c.z), 1)
-        }
-    }
-
-    public var cgColors: [CGColor] {
-        sRGB.map { c in
-            CGColor(srgbRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
         }
     }
 

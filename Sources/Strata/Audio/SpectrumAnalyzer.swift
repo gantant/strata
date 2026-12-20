@@ -29,6 +29,7 @@ final class SpectrumAnalyzer {
     private var filled = 0
     private var real: [Float]
     private var imag: [Float]
+    private var magnitudes: [Float]
     private var ranges: [(Int, Int)] = []
     /// The loudest band peak seen lately, in decibels.
     private var peak: Float = -90
@@ -48,6 +49,7 @@ final class SpectrumAnalyzer {
         buffer = [Float](repeating: 0, count: Self.frameSize)
         real = [Float](repeating: 0, count: half)
         imag = [Float](repeating: 0, count: half)
+        magnitudes = [Float](repeating: 0, count: half)
         let binWidth = sampleRate / Float(Self.frameSize)
         for i in 0..<Self.bandCount {
             let low = max(1, Int((Self.edges[i] / binWidth).rounded()))
@@ -106,13 +108,18 @@ final class SpectrumAnalyzer {
             }
         }
 
+        // One square root per bin, used by both the bands and the brightness.
+        for k in 0..<half {
+            magnitudes[k] = sqrtf(real[k] * real[k] + imag[k] * imag[k])
+        }
+
         // Mean magnitude per band.
         var sums = SIMD8<Float>()
         for i in 0..<Self.bandCount {
             let range = ranges[i]
             var total: Float = 0
             for k in range.0..<range.1 {
-                total += sqrtf(real[k] * real[k] + imag[k] * imag[k])
+                total += magnitudes[k]
             }
             sums[i] = total / Float(range.1 - range.0)
         }
@@ -125,7 +132,7 @@ final class SpectrumAnalyzer {
         for k in 1..<half {
             let frequency = Float(k) * binWidth
             if frequency > 12000 { break }
-            let magnitude = sqrtf(real[k] * real[k] + imag[k] * imag[k])
+            let magnitude = magnitudes[k]
             weighted += frequency * magnitude
             weight += magnitude
         }

@@ -30,6 +30,7 @@ struct VisualReaction {
 /// frame rate.
 struct ReactionSmoother {
     static let waveCount = 16
+    fileprivate static let zeroWave = [Float](repeating: 0, count: waveCount)
 
     private(set) var swell: Float = 0
     private(set) var glow: Float = 0
@@ -38,7 +39,7 @@ struct ReactionSmoother {
     private var sharp: Float = 0
     private var treble: Float = 0
     private var bands = SIMD8<Float>()
-    private var wave = [Float](repeating: 0, count: waveCount)
+    private var wave = ReactionSmoother.zeroWave
     private var waveClock: Float = 0
 
     mutating func update(_ music: AudioReaction, dt: Float) -> VisualReaction {
@@ -104,7 +105,7 @@ struct ReactionSmoother {
         sharp = 0
         treble = 0
         bands = .zero
-        wave = [Float](repeating: 0, count: Self.waveCount)
+        wave = Self.zeroWave
         waveClock = 0
     }
 }
@@ -121,9 +122,7 @@ extension Uniforms {
         reactTreble = reaction.treble
         bandsLo = SIMD4(reaction.bands[0], reaction.bands[1], reaction.bands[2], reaction.bands[3])
         bandsHi = SIMD4(reaction.bands[4], reaction.bands[5], reaction.bands[6], reaction.bands[7])
-        let w = reaction.wave.count == ReactionSmoother.waveCount
-            ? reaction.wave
-            : [Float](repeating: 0, count: ReactionSmoother.waveCount)
+        let w = reaction.wave.count == ReactionSmoother.waveCount ? reaction.wave : ReactionSmoother.zeroWave
         wave0 = SIMD4(w[0], w[1], w[2], w[3])
         wave1 = SIMD4(w[4], w[5], w[6], w[7])
         wave2 = SIMD4(w[8], w[9], w[10], w[11])

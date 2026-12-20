@@ -20,7 +20,8 @@ struct DesktopFrame {
 /// Cost rules:
 /// - 24 fps, drawn at 45% of the panel size and upscaled;
 /// - the loop pauses when the windows are covered, the session is locked or the
-///   displays sleep; that state is polled twice a second, not per frame.
+///   displays sleep. The system posts an event for each of those, so nothing
+///   wakes up to poll.
 @MainActor
 final class DesktopWallpaper {
     static let frameRate = 24
@@ -30,6 +31,7 @@ final class DesktopWallpaper {
         let window: NSWindow
         let view: MTKView
         let driver: Driver
+        var occlusionToken: NSObjectProtocol?
 
         init(window: NSWindow, view: MTKView, driver: Driver) {
             self.window = window
@@ -43,7 +45,14 @@ final class DesktopWallpaper {
         var time: Float = 0
         /// Wall-clock seconds, so the palette loop keeps its own pace.
         var clock: Float = 0
+        private let step: Float
         private var smoother = ReactionSmoother()
+        private var reacting = false
+
+        init(step: Float) {
+            self.step = step
+            super.init()
+        }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
@@ -54,7 +63,6 @@ final class DesktopWallpaper {
                   let buffer = engine.commandQueue.makeCommandBuffer()
             else { return }
 
-            let step = Float(1 / Double(max(view.preferredFramesPerSecond, 1)))
             time += step * frame.speed
             clock += step
 
@@ -71,8 +79,10 @@ final class DesktopWallpaper {
                 : frame.colors
 
             if frame.reactive {
+                reacting = true
                 uniforms.apply(smoother.update(SystemAudio.shared.reaction(), dt: step))
-            } else {
+            } else if reacting {
+                reacting = false
                 smoother.reset()
             }
 
@@ -97,7 +107,6 @@ final class DesktopWallpaper {
     private var sessionActive = true
     private var displaysAsleep = false
     private var observerTokens: [NSObjectProtocol] = []
-    private var pauseTimer: Timer?
 
     // MARK: - Control
 
@@ -106,33 +115,34 @@ final class DesktopWallpaper {
         self.model = model
         rebuild(model: model)
         observeWorkspace()
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updatePauseState() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        pauseTimer = timer
         isRunning = !surfaces.isEmpty
         updatePauseState()
     }
 
     func stop() {
-        pauseTimer?.invalidate()
-        pauseTimer = nil
         for token in observerTokens {
             NSWorkspace.shared.notificationCenter.removeObserver(token)
             NotificationCenter.default.removeObserver(token)
         }
         observerTokens.removeAll()
         for surface in surfaces {
-            surface.view.delegate = nil
-            surface.view.isPaused = true
-            surface.window.orderOut(nil)
-            surface.window.contentView = nil
+            discard(surface)
         }
         surfaces.removeAll()
         isRunning = false
         model = nil
         setActive(false)
+    }
+
+    private func discard(_ surface: Surface) {
+        if let token = surface.occlusionToken {
+            NotificationCenter.default.removeObserver(token)
+            surface.occlusionToken = nil
+        }
+        surface.view.delegate = nil
+        surface.view.isPaused = true
+        surface.window.orderOut(nil)
+        surface.window.contentView = nil
     }
 
     /// Push the current palette, loop and look to a running wallpaper.
@@ -160,9 +170,7 @@ final class DesktopWallpaper {
 
     private func rebuild(model: PlayerModel) {
         for surface in surfaces {
-            surface.view.delegate = nil
-            surface.window.orderOut(nil)
-            surface.window.contentView = nil
+            discard(surface)
         }
         surfaces.removeAll()
         let frame = makeFrame(model: model)
@@ -212,7 +220,7 @@ final class DesktopWallpaper {
             metalLayer.magnificationFilter = .linear
         }
 
-        let driver = Driver()
+        let driver = Driver(step: Float(1 / Double(Self.frameRate)))
         driver.frame = frame
         view.delegate = driver
         view.isPaused = false
@@ -220,7 +228,14 @@ final class DesktopWallpaper {
         window.contentView = view
         window.orderBack(nil)
 
-        return Surface(window: window, view: view, driver: driver)
+        // The window itself says when it becomes covered or visible again.
+        let surface = Surface(window: window, view: view, driver: driver)
+        surface.occlusionToken = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePauseState() }
+        }
+        return surface
     }
 
     // MARK: - Power and visibility

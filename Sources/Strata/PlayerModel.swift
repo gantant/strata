@@ -27,7 +27,6 @@ final class PlayerModel {
         didSet { if desktopActive != oldValue { updateAudioDemand() } }
     }
     var desktopLive = false
-    var previewTime: Float = 0
     var audioMessage: String?
     private(set) var audioRunning = false
     /// Colors from the playing album art, when Music or Spotify gives them.
@@ -51,7 +50,6 @@ final class PlayerModel {
     var palette: Palette { recipe.palette }
     var paletteColors: [SIMD4<Float>] { recipe.palette.colors }
     var isLooping: Bool { recipe.paletteLoop }
-    var holdSeconds: Double { recipe.paletteLoopSeconds }
     var bloomFocus: Bool { recipe.bloomFocus }
     var look: Look { recipe.bloomFocus ? .focused : .wide }
     var audioReactive: Bool { recipe.audioReactive }
@@ -96,9 +94,6 @@ final class PlayerModel {
     /// sleeps all leave the tap off, so an idle app costs nothing. A refused
     /// permission turns the toggle back off and says why.
     private func updateAudioDemand() {
-        defer {
-            NSLog("Strata audio: tap \(SystemAudio.shared.isRunning ? "on" : "off"), preview \(previewActive), desktop \(desktopActive)")
-        }
         guard recipe.audioReactive else {
             if SystemAudio.shared.isRunning { SystemAudio.shared.stop() }
             audioRunning = false
@@ -141,9 +136,15 @@ final class PlayerModel {
     }
 
     private func stopArtwork() {
-        ArtworkPalette.shared.onChange = nil
-        ArtworkPalette.shared.stop()
-        artworkColors = []
+        let palette = ArtworkPalette.shared
+        if !palette.isRunning && artworkColors.isEmpty && palette.onChange == nil { return }
+        palette.onChange = nil
+        palette.stop()
+        if !artworkColors.isEmpty {
+            artworkColors = []
+            // Put the chosen palette back on the wallpaper right away.
+            desktop.refresh(model: self)
+        }
     }
 
     /// Picking a palette is also a choice for it, so it wins over album colors.

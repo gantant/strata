@@ -17,12 +17,11 @@ struct MetalPreview: NSViewRepresentable {
     var loopSeconds: Double
     var paletteIndex: Int
     var cornerRadius: CGFloat = 0
-    var onTime: (Float) -> Void = { _ in }
     /// Reports whether the preview draws now, so the audio tap can follow it.
     var onActive: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onTime: onTime, onActive: onActive)
+        Coordinator(onActive: onActive)
     }
 
     func makeNSView(context: Context) -> MTKView {
@@ -81,6 +80,7 @@ struct MetalPreview: NSViewRepresentable {
         private var speed: Float = 3
         private var reactive = false
         private var smoother = ReactionSmoother()
+        private var reacting = false
         private var colorLoop = false
         private var loopSeconds: Double = 45
         private var paletteIndex = 0
@@ -89,14 +89,11 @@ struct MetalPreview: NSViewRepresentable {
         private var clock: Float = 0
         private var lastTick = CACurrentMediaTime()
         private var lastChange = CACurrentMediaTime()
-        private var lastReport = CACurrentMediaTime()
         private weak var view: MTKView?
-        private let onTime: (Float) -> Void
         private let onActive: (Bool) -> Void
         private var reportedActive: Bool?
 
-        init(onTime: @escaping (Float) -> Void, onActive: @escaping (Bool) -> Void) {
-            self.onTime = onTime
+        init(onActive: @escaping (Bool) -> Void) {
             self.onActive = onActive
         }
 
@@ -205,8 +202,10 @@ struct MetalPreview: NSViewRepresentable {
                 live.aspect = Float(surface.width / surface.height)
             }
             if reactive {
+                reacting = true
                 live.apply(smoother.update(SystemAudio.shared.reaction(), dt: dt))
-            } else {
+            } else if reacting {
+                reacting = false
                 smoother.reset()
             }
 
@@ -221,12 +220,6 @@ struct MetalPreview: NSViewRepresentable {
             buffer.present(drawable)
             buffer.commit()
 
-            if now - lastReport > 0.4 {
-                lastReport = now
-                let reported = time
-                DispatchQueue.main.async { [onTime] in onTime(reported) }
-            }
-
             // Sleep the loop once nothing is moving, so idle CPU stays near zero.
             if !animating, now - lastChange > 0.6 {
                 DispatchQueue.main.async { view.isPaused = true }
@@ -237,7 +230,7 @@ struct MetalPreview: NSViewRepresentable {
         /// album art up to nine, so a change of color source also fades: each
         /// color takes the one at the same place in the other set.
         private func blend(_ from: [SIMD4<Float>], _ to: [SIMD4<Float>], _ t: Float) -> [SIMD4<Float>] {
-            guard !from.isEmpty, !to.isEmpty else { return to }
+            guard !from.isEmpty, !to.isEmpty, from != to else { return to }
             return to.enumerated().map { index, next in
                 let current = from[min(from.count - 1, index * from.count / to.count)]
                 return SIMD4(current.x + (next.x - current.x) * t,

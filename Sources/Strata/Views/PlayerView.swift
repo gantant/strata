@@ -20,7 +20,6 @@ struct PlayerView: View {
                     colorLoop: model.renderLoop,
                     loopSeconds: model.recipe.paletteLoopSeconds,
                     paletteIndex: model.recipe.paletteIndex,
-                    onTime: { model.previewTime = $0 },
                     onActive: { model.previewActive = $0 }
                 )
                 .ignoresSafeArea()

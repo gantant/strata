@@ -6,9 +6,9 @@ import simd
 /// Colors taken from the artwork of the track Apple Music or Spotify is playing.
 ///
 /// The app asks the running player for the artwork only while the music reaction
-/// is on, and only every few seconds. If neither app is running, nothing plays,
-/// the track has no artwork, or the user refuses the Automation permission, the
-/// chosen palette simply stays.
+/// is on, and only when a player reports a track or state change (or starts). If
+/// neither app is running, nothing plays, the track has no artwork, or the user
+/// refuses the Automation permission, the chosen palette simply stays.
 ///
 /// Music gives the artwork bytes, while Spotify gives a link to the cover, which
 /// the app downloads. The artwork bytes are the track key: the app compares the
@@ -20,29 +20,54 @@ final class ArtworkPalette {
     var onChange: (([SIMD4<Float>]) -> Void)?
 
     private(set) var colors: [SIMD4<Float>] = []
-    private var timer: Timer?
+    private(set) var isRunning = false
     private var busy = false
+    private var pendingRefresh = false
     private var lastHash = 0
+    private var distributedTokens: [NSObjectProtocol] = []
+    private var workspaceTokens: [NSObjectProtocol] = []
     private let artworkURL = URL(fileURLWithPath: NSTemporaryDirectory())
         .appendingPathComponent("strata-artwork.img")
 
-    var isRunning: Bool { timer != nil }
-
     func start() {
-        guard timer == nil else { return }
+        guard !isRunning else { return }
+        isRunning = true
         lastHash = 0
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            self?.refresh()
+        // Both players post a system notification when the track or playback
+        // state changes. App launch and quit also change which cover wins.
+        let distributed = DistributedNotificationCenter.default()
+        let playerEvents = ["com.apple.Music.playerInfo", "com.apple.iTunes.playerInfo",
+                            "com.spotify.client.PlaybackStateChanged"]
+        for name in playerEvents {
+            let token = distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                self?.refresh()
+            }
+            distributedTokens.append(token)
         }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let bundle = app?.bundleIdentifier
+                if bundle == "com.apple.Music" || bundle == "com.spotify.client" {
+                    self?.refresh()
+                }
+            }
+            workspaceTokens.append(token)
+        }
         refresh()
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        isRunning = false
+        let distributed = DistributedNotificationCenter.default()
+        for token in distributedTokens { distributed.removeObserver(token) }
+        distributedTokens.removeAll()
+        let workspace = NSWorkspace.shared.notificationCenter
+        for token in workspaceTokens { workspace.removeObserver(token) }
+        workspaceTokens.removeAll()
         busy = false
+        pendingRefresh = false
         lastHash = 0
         if !colors.isEmpty {
             colors = []
@@ -53,7 +78,13 @@ final class ArtworkPalette {
     // MARK: - Read the artwork
 
     private func refresh() {
-        guard !busy else { return }
+        guard isRunning else { return }
+        guard !busy else {
+            // A newer event came in while the last read ran: read once more
+            // when it finishes, so the newest track is never missed.
+            pendingRefresh = true
+            return
+        }
         busy = true
         let url = artworkURL
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -62,6 +93,10 @@ final class ArtworkPalette {
                 guard let self else { return }
                 self.busy = false
                 self.consume(written: written, url: url)
+                if self.pendingRefresh {
+                    self.pendingRefresh = false
+                    self.refresh()
+                }
             }
         }
     }
@@ -86,8 +121,13 @@ final class ArtworkPalette {
         let stops = ArtworkPalette.stops(from: image)
         // Two is enough: a cover of one color still has its base and its color.
         // Never keep the last track's colors when this cover gives too few.
-        guard stops.count >= 2 else { return }
-        NSLog("Strata artwork: \(data.count) bytes, \(stops.count) stops")
+        guard stops.count >= 2 else {
+            if !colors.isEmpty {
+                colors = []
+                onChange?([])
+            }
+            return
+        }
         colors = stops
         onChange?(stops)
     }

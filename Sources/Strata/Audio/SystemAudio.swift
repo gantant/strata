@@ -58,6 +58,9 @@ final class SystemAudio {
     private var centroid: Float = 0.5
     private var spectrum = SpectrumAnalyzer(sampleRate: 48000)
     private var tapRate: Double = 0
+    private var tapSampleRate: Float = 48000
+    private var lowCoefficient: Float = 0
+    private var midCoefficient: Float = 0
     /// Copy of the left channel of the last block, for the spectrum.
     private var mono = [Float](repeating: 0, count: 16384)
 
@@ -182,7 +185,10 @@ final class SystemAudio {
         if AudioObjectGetPropertyData(device, &formatAddress, 0, nil, &formatSize, &asbd) == noErr {
             tapRate = asbd.mSampleRate
         }
-        spectrum = SpectrumAnalyzer(sampleRate: Float(tapRate > 0 ? tapRate : 48000))
+        tapSampleRate = Float(tapRate > 0 ? tapRate : 48000)
+        lowCoefficient = 1 - exp(-2 * Float.pi * 110 / tapSampleRate)
+        midCoefficient = 1 - exp(-2 * Float.pi * 1600 / tapSampleRate)
+        spectrum = SpectrumAnalyzer(sampleRate: tapSampleRate)
 
         let startStatus = AudioDeviceStart(device, proc)
         guard startStatus == noErr else {
@@ -260,10 +266,6 @@ final class SystemAudio {
         let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / channels
         guard frames > 0, frames <= mono.count else { return }
         let samples = raw.assumingMemoryBound(to: Float.self)
-        let rate: Float = Float(tapRate > 0 ? tapRate : 48000)
-
-        let lowCoefficient: Float = 1 - exp(-2 * Float.pi * 110 / rate)
-        let midCoefficient: Float = 1 - exp(-2 * Float.pi * 1600 / rate)
 
         var sumSquares: Float = 0
         var lowAbs: Float = 0
@@ -291,7 +293,7 @@ final class SystemAudio {
         }
         guard processed > 0 else { return }
         let count = Float(processed)
-        positionSeconds += Double(processed) / Double(rate)
+        positionSeconds += Double(processed) / Double(tapSampleRate)
 
         let rms = (sumSquares / count).squareRoot()
         let level = Self.normalize(rms, floorDB: -52, rangeDB: 44)
