@@ -30,7 +30,7 @@ final class PlayerModel {
     var previewTime: Float = 0
     var audioMessage: String?
     private(set) var audioRunning = false
-    /// Colors from the playing album art, when Music gives them.
+    /// Colors from the playing album art, when Music or Spotify gives them.
     var artworkColors: [SIMD4<Float>] = []
 
     let desktop = DesktopWallpaper()
@@ -57,7 +57,7 @@ final class PlayerModel {
     var audioReactive: Bool { recipe.audioReactive }
     var useArtworkColors: Bool { recipe.useArtworkColors }
 
-    /// True while Music plays and the album art has colors to offer: the choice
+    /// True while a player gives art colors to offer: the choice
     /// between the palette and the album is only worth showing then.
     var albumColorsAvailable: Bool { !artworkColors.isEmpty }
     /// True while the album colors are the ones on screen.
@@ -129,7 +129,7 @@ final class PlayerModel {
     // MARK: - Album art colors
 
     private func startArtwork() {
-        // The mock audio flag must never ask Music for anything.
+        // The mock audio flag must never ask a player for anything.
         guard !CommandLine.arguments.contains("--mock-audio") else { return }
         let palette = ArtworkPalette.shared
         palette.onChange = { [weak self] colors in

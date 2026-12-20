@@ -34,6 +34,8 @@
     <string>Strata. Renders locally on your Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Strata can read the system audio so the wallpaper can move with your music. The sound never leaves this Mac.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Strata reads the playing track and its album art from Music or Spotify to take colors from the cover. This stays on your Mac.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 </dict>

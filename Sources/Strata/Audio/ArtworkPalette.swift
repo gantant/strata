@@ -3,16 +3,16 @@ import Foundation
 import StrataCore
 import simd
 
-/// Colors taken from the artwork of the track Apple Music is playing.
+/// Colors taken from the artwork of the track Apple Music or Spotify is playing.
 ///
-/// The app asks Music for the artwork only while the music reaction is on, and
-/// only every few seconds. If Music is not running, nothing plays, the track has
-/// no artwork, or the user refuses the Automation permission, the chosen palette
-/// simply stays.
+/// The app asks the running player for the artwork only while the music reaction
+/// is on, and only every few seconds. If neither app is running, nothing plays,
+/// the track has no artwork, or the user refuses the Automation permission, the
+/// chosen palette simply stays.
 ///
-/// Music's scripting properties (name, artist, persistent ID) answer with errors
-/// for some streaming tracks, so the artwork bytes are the track key: the app
-/// compares the file it gets with the file it had.
+/// Music gives the artwork bytes, while Spotify gives a link to the cover, which
+/// the app downloads. The artwork bytes are the track key: the app compares the
+/// file it gets with the file it had.
 final class ArtworkPalette {
     static let shared = ArtworkPalette()
 
@@ -92,15 +92,53 @@ final class ArtworkPalette {
         onChange?(stops)
     }
 
-    /// Asks Music for the artwork of the current track and writes the raw bytes
-    /// to `url`. Runs out of process, so a slow answer never freezes the picture.
+    private enum Source {
+        case music
+        case spotify
+    }
+
+    /// One player's answer: whether it is playing, and where the cover is.
+    private struct Candidate {
+        let source: Source
+        let playing: Bool
+        let remoteURL: URL?
+    }
+
+    /// Asks the running players for the artwork of the current track and writes
+    /// the bytes to `url`. Runs out of process, so a slow answer never freezes
+    /// the picture. When both players run, the one that is playing wins.
     private static func writeArtwork(to url: URL) -> Bool {
-        // File work stays outside the tell block: inside it, Music is asked to
-        // handle POSIX file and write, which fails.
+        var candidates: [Candidate] = []
+        if isRunning("com.apple.Music"), let music = musicArtwork(to: url) {
+            candidates.append(music)
+        }
+        if isRunning("com.spotify.client"), let spotify = spotifyArtwork() {
+            candidates.append(spotify)
+        }
+        guard let chosen = candidates.first(where: \.playing) ?? candidates.first else { return false }
+        switch chosen.source {
+        case .music:
+            // The script wrote the bytes to `url` already.
+            return true
+        case .spotify:
+            guard let remote = chosen.remoteURL else { return false }
+            return download(remote, to: url)
+        }
+    }
+
+    private static func isRunning(_ bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
+    /// Music gives the artwork bytes directly. File work stays outside the tell
+    /// block: inside it, Music is asked to handle POSIX file and write, which
+    /// fails. A refused Automation permission shows as an error and no art.
+    private static func musicArtwork(to url: URL) -> Candidate? {
         let script = """
         try
             tell application "Music"
-                if not running then return "NOMUSIC"
+                if not running then return "ERR|NOMUSIC"
+                set pstate to (player state as string)
                 set t to current track
                 set d to data of artwork 1 of t
             end tell
@@ -108,11 +146,55 @@ final class ArtworkPalette {
             set eof fh to 0
             write d to fh
             close access fh
-            return "OK"
+            return "OK|" & pstate
         on error errMsg number errNum
-            return "ERR " & errNum & " " & errMsg
+            return "ERR|" & errNum & "|" & errMsg
         end try
         """
+        let reply = runScript(script)
+        guard reply.output.hasPrefix("OK|") else {
+            NSLog("Strata artwork: Music \(reply.output) \(reply.error)")
+            return nil
+        }
+        let state = String(reply.output.dropFirst(3))
+        return Candidate(source: .music, playing: state == "playing", remoteURL: nil)
+    }
+
+    /// Spotify gives a link to the cover image, not the bytes.
+    private static func spotifyArtwork() -> Candidate? {
+        let script = """
+        try
+            tell application "Spotify"
+                set pstate to (player state as string)
+                set u to artwork url of current track
+                if u is missing value then return "NONE|" & pstate
+                set us to u as text
+                if us is "" then return "NONE|" & pstate
+                return "OK|" & pstate & "|" & us
+            end tell
+        on error errMsg number errNum
+            return "ERR|" & errNum & "|" & errMsg
+        end try
+        """
+        let reply = runScript(script)
+        if reply.output.hasPrefix("NONE|") {
+            // No cover now: a playing ad still wins over a paused player's art.
+            return String(reply.output.dropFirst(5)) == "playing"
+                ? Candidate(source: .spotify, playing: true, remoteURL: nil)
+                : nil
+        }
+        guard reply.output.hasPrefix("OK|") else {
+            if !reply.output.isEmpty || !reply.error.isEmpty {
+                NSLog("Strata artwork: Spotify \(reply.output) \(reply.error)")
+            }
+            return nil
+        }
+        let parts = reply.output.components(separatedBy: "|")
+        guard parts.count >= 3, let remote = URL(string: parts[2]) else { return nil }
+        return Candidate(source: .spotify, playing: parts[1] == "playing", remoteURL: remote)
+    }
+
+    private static func runScript(_ script: String) -> (output: String, error: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", script]
@@ -124,18 +206,35 @@ final class ArtworkPalette {
             try process.run()
         } catch {
             NSLog("Strata artwork: could not start osascript: \(error)")
-            return false
+            return ("", "")
         }
         let output = outPipe.fileHandleForReading.readDataToEndOfFile()
         let errorOutput = errPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-
-        let result = String(data: output, encoding: .utf8)?
+        let text = String(data: output, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard result == "OK" else {
-            let errorText = String(data: errorOutput, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            NSLog("Strata artwork: \(result) \(errorText)")
+        let errorText = String(data: errorOutput, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return (text, errorText)
+    }
+
+    /// Downloads the Spotify cover image to `url`. Runs on a utility queue, so
+    /// waiting here never freezes the picture.
+    private static func download(_ remote: URL, to url: URL) -> Bool {
+        var request = URLRequest(url: remote)
+        request.timeoutInterval = 8
+        let semaphore = DispatchSemaphore(value: 0)
+        var saved = false
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            defer { semaphore.signal() }
+            guard let data, !data.isEmpty,
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode) else { return }
+            saved = (try? data.write(to: url, options: .atomic)) != nil
+        }.resume()
+        _ = semaphore.wait(timeout: .now() + 12)
+        guard saved else {
+            NSLog("Strata artwork: could not download Spotify cover \(remote.absoluteString)")
             return false
         }
         return true

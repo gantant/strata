@@ -6,7 +6,8 @@ is pre-rendered: the shapes and colors are new each time you look.
 ## Features
 
 1. Two shapes: a **Blob** in the middle, or **Fullscreen**.
-2. Reacts to music. Any app works, and Apple Music adds the album colors.
+2. Reacts to music. Any app works, and Apple Music or Spotify adds the album
+   colors.
 3. **Color Loop** fades through colors without a jump.
 4. Twelve palettes, from Ember to Deep Ice.
 5. Draws on the desktop, under your windows and files.
@@ -38,6 +39,9 @@ Strata lives in the menu bar, as the two mountains. The menu has every switch.
 - The first time you react to music, macOS asks for **System Audio Recording**
   permission. Strata measures and understands the sound on this Mac. It never
   records it, and never sends the sound.
+- For album art colors, Strata reads the current cover from Music or Spotify.
+  macOS asks for permission the first time you run it. The cover stays on this
+  Mac.
 - Start on the desktop at login: `open /Applications/Strata.app --args --desktop`
 
 ## Build
